@@ -4,7 +4,16 @@ Drift the open sky in a hot air balloon, harvest the resources that rise from a
 hostile ground, and build floating bases among geometric sky creatures.
 **Subnautica, inverted skyward.**
 
-This is the **v1 rough local build** — a playable sandbox to validate the feel.
+## Play it in the browser
+
+**<https://samhaaf.github.io/ishus_sky/>**
+
+That page is the game itself, hosted on GitHub Pages: nothing to install, just
+open it in a desktop browser with a keyboard and mouse. It is rebuilt from
+`main` on every push, so it always runs what is on `main`: right now that is
+v0.1, the original sandbox.
+
+This is the **v1 rough build** — a playable sandbox to validate the feel.
 See [`.memory/`](.memory) for the project philosophy and the five-layer plan
 (purpose → features → systems → code → deployment).
 
