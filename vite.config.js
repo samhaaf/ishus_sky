@@ -1,8 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-  // served from https://samhaaf.github.io/ishus_sky/ in production
-  base: process.env.GITHUB_ACTIONS ? '/ishus_sky/' : '/',
+  // Relative, so the same build works at /ishus_sky/ and at /ishus_sky/v1/.
+  base: './',
   server: {
     host: true,
     open: true,

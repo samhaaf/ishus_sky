@@ -4,41 +4,37 @@
 
 ## One-line pitch
 
-**A serene survival-exploration game where you drift the open sky in a hot air
-balloon, harvest the resources that rise from a hostile ground, and build
-floating bases among geometric sky creatures.** Subnautica, inverted skyward.
+**The sun is stuck under the horizon. Take a hot air balloon up through the
+clouds, build a road of light from star to star, and bring back the morning.**
+Subnautica, inverted skyward.
 
 ## The core fantasy
 
-"I am a tiny, fragile traveler in an enormous living sky. By patiently
-gathering what the world offers, I will build a home that floats."
+"I am a tiny traveller in an enormous sleeping sky. Lamp by lamp, machine by
+machine, I wake it up."
+
+## The point of the game
+
+v0 was a sandbox: lovely to drift in, with nothing to drift toward. v1 has one
+goal you can always see. Everything you do moves it:
+
+- **Every lamp** is a step toward a star.
+- **Every machine** makes something a star asked for, and something delightful:
+  bubbles, chimes, fireworks.
+- **Every star** visibly lifts the sun. The whole sky's colour is the progress bar.
 
 ## Player promises
 
-- **You will feel small and the world will feel vast.** Scale and drift are
-  sacred.
-- **You will feel curiosity, not pressure.** The sky rewards looking around.
-- **You will feel earned progress.** Every base piece is something you gathered
-  and chose to place.
-- **You will feel that the world is alive.** Creatures move, clouds drift,
-  gusts rise — independent of you.
+- **You will feel small and the world will feel vast.**
+- **You will feel curiosity, not pressure.** Nothing ends the game. Mistakes cost
+  height and time.
+- **You will always know the next step**, in one sentence at the bottom of the screen.
+- **You will earn new ways to move.** Wings, speed, reach, boots, a dash.
+- **The balloon stays the heart of it.** It is home, transport and air supply, the
+  way the submarine is in Subnautica.
 
-## Success criteria for v1 (today)
+## How we know it works
 
-A build is "successful" if a first-time player can, within 2 minutes and with
-no instructions beyond an on-screen control hint:
-
-1. Understand they are a balloon floating in a sky.
-2. Move and gain/lose altitude with a pleasant, drifty feel.
-3. See and recognize at least one kind of sky creature and clouds.
-4. Find and harvest a helium gust (resource counter goes up).
-5. Spend resources to place a sky-base block that stays floating in the world.
-
-If those five happen and it *feels* calm and a little awe-inspiring, v1 wins.
-
-## Long-term purpose (beyond v1)
-
-Grow the loop into a full exploration-survival arc: deeper biomes (high
-stratosphere, storm layers, the dangerous ground), creature ecology and taming,
-multi-room bases with power and oxygen analogues, crafting tech trees, and light
-environmental narrative — all preserving the drift-and-wonder core.
+- A new player is in the air within a minute and lights Ember within five.
+- A steady player finishes in 15 to 30 minutes (`npm run balance`).
+- At the end it is morning, and you can keep flying.

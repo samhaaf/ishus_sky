@@ -1,0 +1,60 @@
+@import '@fontsource-variable/josefin-sans';
+
+:root { --ink: #fff6e8; --dim: rgba(255, 246, 232, 0.66); --blue: #8fd8ff; --warm: #ffc26b; --shade: 0 1px 14px rgba(8, 12, 34, 0.75), 0 0 2px rgba(8, 12, 34, 0.7); }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; overflow: hidden; background: #0b1024; color: var(--ink); font-family: 'Josefin Sans Variable', 'Josefin Sans', 'Century Gothic', sans-serif; font-weight: 400; font-size: 17px; line-height: 1.35; user-select: none; -webkit-user-select: none; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+kbd { font: inherit; font-size: 0.86em; font-weight: 600; display: inline-block; min-width: 1.6em; padding: 0.22em 0.45em 0.02em; margin: 0 0.12em; text-align: center; color: #1b2242; background: var(--ink); border-radius: 5px; text-shadow: none; line-height: 1.3; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; text-shadow: var(--shade); transition: opacity 0.8s; font-variant-numeric: tabular-nums; }
+.titled #hud, .cinema #hud, .loading #hud { opacity: 0; }
+.top { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 460px; text-align: center; }
+.compass { position: relative; height: 30px; overflow: hidden; }
+.compass u { position: absolute; left: 50%; top: 22px; width: 1px; height: 8px; background: var(--ink); }
+.mark { position: absolute; left: 50%; top: 0; width: 0; height: 24px; font-style: normal; }
+.mark b { position: absolute; left: -20px; width: 40px; top: 3px; font-size: 16px; font-weight: 600; }
+.mark.small b { font-size: 12px; font-weight: 400; color: var(--dim); top: 6px; }
+.mark.star::before, .mark.hearth::before, .mark.ball::before { content: ''; position: absolute; left: -4px; top: 7px; width: 8px; height: 8px; transform: rotate(45deg); border: 1.5px solid var(--c); box-shadow: 0 0 8px rgba(8, 12, 34, 0.8); }
+.mark.star.lit::before { background: var(--c); }
+.mark.star.now::before { left: -6px; top: 5px; width: 12px; height: 12px; }
+.mark.hearth::before { background: var(--c); border-radius: 50% 0 50% 50%; transform: rotate(-45deg); }
+.mark.ball::before { background: var(--c); border-radius: 50%; height: 10px; }
+.alt { margin-top: 4px; } .alt b { font-weight: 600; font-size: 19px; } .alt span { margin-left: 10px; color: var(--dim); }
+.dawn { position: absolute; top: 14px; right: 22px; width: 132px; overflow: visible; }
+.dawn path { stroke: var(--ink); stroke-width: 1.2; opacity: 0.75; } .dawn circle[data-id='sun'] { fill: #ffb35c; }
+.dawn g circle { fill: rgba(12, 16, 40, 0.55); stroke: var(--c); stroke-width: 1.3; } .dawn g circle.lit { fill: var(--c); filter: drop-shadow(0 0 4px var(--c)); }
+
+.gauge { position: absolute; left: 26px; bottom: 24px; width: 126px; height: 126px; text-align: center; }
+.gauge svg { position: absolute; inset: 0; transform: rotate(-90deg); overflow: visible; }
+.gauge circle { fill: none; stroke-linecap: round; } .gauge .bg { stroke: rgba(12, 18, 48, 0.5); stroke-width: 7; fill: rgba(12, 18, 48, 0.32); }
+.gauge .fg { stroke: var(--blue); stroke-width: 7; transition: stroke 0.3s; } .gauge .fg2 { stroke: var(--ink); stroke-width: 2; opacity: 0.6; }
+.gauge b { position: absolute; left: 0; right: 0; top: 37px; font-size: 38px; font-weight: 600; line-height: 1; } .gauge span { position: absolute; left: 0; right: 0; top: 72px; font-size: 14px; } .gauge i { position: absolute; left: 0; right: 0; bottom: -4px; font-style: normal; font-size: 14px; color: var(--dim); transform: translateY(100%); display: none; }
+.gauge.low .fg { stroke: #ff8a6b; animation: beat 0.9s infinite alternate; } .gauge.fill .fg { stroke: #d6f4ff; filter: drop-shadow(0 0 7px var(--blue)); }
+@keyframes beat { to { opacity: 0.45; } }
+.cargo { position: absolute; left: 172px; bottom: 34px; } .cargo b { font-size: 34px; font-weight: 600; color: var(--warm); line-height: 1; } .cargo span { margin-left: 6px; color: var(--dim); } .cargo i { font-style: normal; margin-left: 8px; }
+.cargo .full b { color: #fff; } .cargo .full span::after { content: ' full'; color: var(--warm); }
+.store { opacity: 0; transition: opacity 0.4s; } .store.on { opacity: 1; } .store b { font-size: 19px; } .store i { font-size: 15px; color: var(--dim); margin-left: 6px; }
+
+.marker { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: opacity 0.4s; }
+.marker s { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid var(--c); box-shadow: 0 0 10px rgba(8, 12, 34, 0.7), inset 0 0 6px rgba(8, 12, 34, 0.5); }
+.marker p { position: absolute; top: 14px; left: -90px; width: 180px; text-align: center; font-size: 15px; white-space: nowrap; } .marker b { font-weight: 600; } .marker span { margin-left: 7px; color: var(--dim); } .marker.edge s { background: var(--c); }
+.dot { position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--ink); opacity: 0.6; box-shadow: 0 0 5px rgba(8, 12, 34, 0.9); } .dot.big { width: 16px; height: 16px; margin: -8px; background: none; border: 1.5px solid var(--ink); opacity: 0.9; }
+.use, .info { position: absolute; top: calc(50% + 34px); left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 0.2s; white-space: nowrap; font-size: 19px; text-align: center; } .use.on, .info.on { opacity: 1; } .use kbd { margin-right: 9px; } .use kbd.off { display: none; } .info b { display: block; font-weight: 600; } .info span { font-size: 16px; color: var(--dim); }
+.goal { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); width: min(660px, 46vw); text-align: center; font-size: 21px; text-wrap: balance; transition: opacity 0.4s; } .goal.off { opacity: 0; } .goal.in { animation: rise 0.7s both; }
+@keyframes rise { from { opacity: 0; translate: 0 12px; } }
+.toast { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); font-size: 19px; opacity: 0; transition: opacity 0.35s; text-align: center; text-wrap: balance; max-width: 60vw; } .toast.on { opacity: 1; }
+.card { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.9s; width: min(620px, 80vw); } .card.on { opacity: 1; } .card span { color: var(--c); font-size: 20px; } .card b { display: block; font-size: 52px; font-weight: 300; line-height: 1.08; margin: 4px 0 8px; } .card p { font-size: 20px; text-wrap: balance; }
+
+.build { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; } .build.on { opacity: 1; }
+.build .what { margin-bottom: 10px; } .build .what b { font-size: 24px; font-weight: 600; } .build .what span { margin-left: 12px; } .build .what em { display: block; font-style: normal; color: #9fffc4; margin-top: 2px; } .build .what em.bad { color: #ffb09a; }
+.slots { display: flex; gap: 6px; justify-content: center; } .slot { position: relative; width: 92px; padding: 6px 4px 7px; border-radius: 10px; background: rgba(14, 20, 52, 0.55); border: 1.5px solid transparent; font-size: 13px; line-height: 1.1; } .slot img { width: 62px; height: 54px; object-fit: contain; display: block; margin: 0 auto 3px; } .slot kbd { position: absolute; left: 5px; top: 5px; font-size: 11px; min-width: 0; } .slot em { position: absolute; right: 8px; top: 6px; font-style: normal; font-weight: 600; font-size: 15px; color: var(--warm); }
+.slot.sel { border-color: var(--ink); background: rgba(40, 52, 104, 0.72); } .slot.poor em { color: #ff9a86; } .slot.lock { opacity: 0.42; } .slot.lock img { filter: brightness(0); } .build small { display: block; margin-top: 9px; font-size: 14px; color: var(--dim); } .build small kbd { font-size: 12px; }
+
+#title { position: fixed; inset: 0; padding: 0 0 0 clamp(28px, 7vw, 130px); display: flex; flex-direction: column; align-items: flex-start; justify-content: center; opacity: 0; pointer-events: none; transition: opacity 0.9s; background: linear-gradient(90deg, rgba(9, 13, 38, 0.62), rgba(9, 13, 38, 0.28) 42%, rgba(9, 13, 38, 0) 66%); text-shadow: var(--shade); } .titled #title { opacity: 1; pointer-events: auto; } .loading #title { opacity: 0; }
+#title h1 { font-weight: 200; font-size: clamp(58px, 9.6vw, 150px); line-height: 0.95; margin-left: -0.05em; letter-spacing: -0.02em; } #title .pitch { font-size: clamp(19px, 1.9vw, 27px); margin: 18px 0 34px; }
+button { font: inherit; font-size: 23px; color: #1b2242; background: var(--ink); border: 0; border-radius: 999px; padding: 15px 42px 11px; cursor: pointer; transition: background 0.2s, transform 0.2s; } button:hover { background: #ffd890; } button:active { transform: scale(0.97); } button:focus-visible { outline: 3px solid var(--blue); outline-offset: 3px; } button.quiet { background: none; color: var(--ink); font-size: 18px; padding: 15px 20px 11px; text-shadow: var(--shade); } button.quiet:hover { text-decoration: underline; } .go { display: flex; align-items: center; gap: 10px; }
+.note { display: none; font-size: 18px; max-width: 30em; margin-top: 22px; color: var(--warm); } .stuck .note { display: block; } @media (hover: none) and (pointer: coarse) { .note.touch { display: block; } }
+#title dl { display: grid; grid-template-columns: repeat(2, auto); gap: 11px 44px; margin-top: 46px; font-size: 16px; } #title dl div { display: grid; grid-template-columns: 128px auto; align-items: baseline; } #title dd { color: var(--ink); }
+#morning { position: fixed; left: 0; right: 0; bottom: 11%; text-align: center; opacity: 0; pointer-events: none; transition: opacity 1.6s; color: #1d2450; text-shadow: 0 0 26px rgba(255, 246, 228, 0.95), 0 0 8px rgba(255, 246, 228, 0.8); } #morning.on { opacity: 1; } #morning.done { pointer-events: auto; } #morning h2 { font-weight: 300; font-size: clamp(56px, 9vw, 128px); line-height: 1; } #morning p { font-size: 21px; margin: 8px auto 22px; max-width: 640px; text-wrap: balance; } #morning button:hover { background: #35408a; } #morning button { color: var(--ink); background: #1d2450; opacity: 0; transition: opacity 0.8s; } #morning.done button { opacity: 1; }
+@media (max-width: 900px) { .slot { width: 72px; } .goal { bottom: 178px; width: 86vw; font-size: 18px; } #title dl { grid-template-columns: repeat(2, auto); margin-top: 30px; } }
+@media (max-height: 640px) { #title dl { margin-top: 26px; gap: 8px 32px; } #title .pitch { margin: 10px 0 20px; } }
