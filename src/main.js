@@ -19,7 +19,12 @@ import { makeIcons } from './ui/icons.js';
 
 const SAVE = 'ishus-sky-v1';
 const canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
+  document.body.className = 'titled stuck'; document.getElementById('play').hidden = true;
+  document.querySelector('.note.gl').textContent = 'This browser could not start 3D graphics (WebGL 2). Try Chrome, Edge, Firefox or Safari on a computer.';
+  throw e;
+}
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the last pass does this itself
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -162,10 +167,12 @@ const ON = {
 
 // ------------------------------------------------------------- one frame
 const move = { x: 0, z: 0, up: false, down: false, use: false, call: false, dash: false, look: cam.look };
+let robot = null, loose4 = 0;             // a test can hold the controls
 function control() {
   const f = (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0), r = (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0), s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
   move.x = -s * f + c * r; move.z = -c * f - s * r; move.up = input.held('Space'); move.down = input.held('ShiftLeft', 'ShiftRight');
   move.use = input.pressed('KeyE'); move.call = input.pressed('KeyR'); move.dash = input.pressed('KeyF');
+  if (robot) Object.assign(move, robot);
   if (input.pressed('KeyV')) cam.outside = !cam.outside;
   if (input.pressed('Tab')) { trackAnother(g); if (g.tracked >= 0) hud.toast(`${STARS[g.tracked].name}: ${STARS[g.tracked].where}`); }
   if (input.pressed('KeyB')) ui.building = !ui.building;
@@ -204,8 +211,10 @@ function frame(now) {
   else if (avg < 0.0098 && !settled && pipe.level < pipe.levels - 1 && devicePixelRatio > 1) { pipe.setLevel(pipe.level + 1); settled = true; }
 }
 function tick(dt) {
-  if (ui.playing) { control(); }
   if (ui.playing) {
+    control();
+    // A browser can refuse to hold the mouse. Say what to do about it.
+    loose4 = input.locked || ui.cinema || robot ? 0 : loose4 + dt; if (loose4 > 1.2) { loose4 = -6; hud.toast('Click to look around with the mouse'); }
     if (ui.cinema) { move.x = move.z = 0; move.up = move.down = move.use = move.call = move.dash = false; }
     const n = Math.max(1, Math.ceil(dt / 0.021));
     for (let i = 0; i < n; i++) { step(g, move, dt / n); move.use = move.call = move.dash = false; }
@@ -255,5 +264,5 @@ input.onKey = (k) => { if (k === 'KeyM') { const m = audio.mute(); if (ui.playin
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); pipe.resize(); });
 pipe.setLevel(2);
 tease(); body.classList.remove('loading'); showTitle(false);
-if (new URLSearchParams(location.search).has('debug')) window.sky = { get g() { return g; }, get whale() { return whale.pos; }, ui, cam, camera, pipe, tick, play, THREE, build, input, stop() { frame = () => {}; }, set(f) { f(g); }, HEARTH, STARS, renderer, startQuiet() { input.lock = () => {}; play(); } };
+if (new URLSearchParams(location.search).has('debug')) window.sky = { get g() { return g; }, get whale() { return whale.pos; }, ui, cam, camera, pipe, tick, play, THREE, build, input, stop() { frame = () => {}; }, set(f) { f(g); }, HEARTH, STARS, renderer, drive(m) { robot = m; }, startQuiet() { input.lock = () => {}; play(); } };
 requestAnimationFrame(frame);

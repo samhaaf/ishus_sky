@@ -214,5 +214,3 @@ export function describe(m) {
   if (m.state === 'work' || m.state === 'start') return `Making ${GOODS[m.makes]}`;
   return `Waiting for ${GOODS[m.state]}`;
 }
-
-export const parcelStart = () => ({ v: new Vector3() });

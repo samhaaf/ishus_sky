@@ -50,9 +50,10 @@ function nextJob(g, s, care) {
   return { wait: true, at: (star.parent || star).pos.clone().add(new Vector3(0, 14, 0)) };
 }
 
+// game and tick let the same bot play the real page, picture and all.
 // care: 1 = plays perfectly; lower = dawdles, overshoots and stops to look around.
-export function play({ seed = 1, care = 1, order = null, limit = 5400 } = {}) {
-  const g = createGame(null, seed);
+export function play({ seed = 1, care = 1, order = null, limit = 5400, game = null, tick = step } = {}) {
+  const g = game || createGame(null, seed);
   const dt = 1 / 30;
   const log = [];
   let last = 0, lamps = 0, minHelium = 999, idle = 0, mode = 'go';
@@ -70,7 +71,7 @@ export function play({ seed = 1, care = 1, order = null, limit = 5400 } = {}) {
     else for (const c of g.scraps) { const d = c.pos.distanceTo(g.pos); if (c.still && d < best) { best = d; want.copy(c.pos); } }
     const dx = want.x - g.pos.x, dz = want.z - g.pos.z, f = Math.hypot(dx, dz) || 1;
     const lazy = 0.45 + care * 0.55;
-    step(g, { x: (dx / f) * lazy, z: (dz / f) * lazy, use: (g.scrap >= 4 || g.balloon.fixed) && f < 10, look: { x: dx / f, y: 0, z: dz / f } }, dt);
+    tick(g, { x: (dx / f) * lazy, z: (dz / f) * lazy, use: (g.scrap >= 4 || g.balloon.fixed) && f < 10, look: { x: dx / f, y: 0, z: dz / f } }, dt);
   }
   const aboard = g.t;
   last = g.t;
@@ -125,7 +126,7 @@ export function play({ seed = 1, care = 1, order = null, limit = 5400 } = {}) {
     const b = g.bolts.find((q) => !q.fired && q.pos.distanceTo(g.pos) < 24);
     if (b && care > 0.6) { input.x = g.pos.x > b.pos.x ? 1 : -1; input.z = g.pos.z > b.pos.z ? 1 : -1; }
 
-    step(g, input, dt);
+    tick(g, input, dt);
     time[idle > 0 ? 'idle' : act] += dt;
     minHelium = Math.min(minHelium, g.helium);
     if (job.wait) time.wait += dt;

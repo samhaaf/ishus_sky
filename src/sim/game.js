@@ -367,7 +367,8 @@ function drift(g, dt) {
     _a.sub(b.pos);
     const d = _a.length();
     if (d > 900) b.pos.addScaledVector(_a, (d - 900) / d);
-    if (d < 9) b.called = false;
+    // It keeps you company until you climb in, or are standing right by it.
+    if (d < 9 && g.me.grounded) b.called = false;
     _a.multiplyScalar(Math.min(CALL_SPEED, d * 0.8 + 3) / (d || 1)).addScaledVector(g.me.vel, 0.6);
     b.vel.lerp(_a, 1 - Math.exp(-2 * dt));
   } else {
@@ -431,14 +432,15 @@ function onFoot(g, input, dt) {
     m.gliding = s.wings && !input.up && !input.down && forward > 0.35 && m.air > 0.25;
     if (m.gliding) {
       // Trade height for speed and back again, the way a real glider does.
-      let v = Math.max(speed, FOOT.glideMin);
-      v += (-look.y * 17 - v * v * 0.0024 - 0.5) * dt;
-      v = clamp(v, 6, FOOT.glideMax);
-      const turn = 1 - Math.exp(-3.2 * dt);
-      _a.set(look.x, look.y, look.z).multiplyScalar(v);
-      vel.lerp(_a, turn);
-      const stall = 1 - smooth(9, 17, v);
-      vel.y -= (1.4 + stall * 9) * dt;
+      let v = speed + (-look.y * 17 - speed * speed * 0.0024 - 0.5) * dt;
+      if (v < FOOT.glideMin && look.y < 0.1) v += (FOOT.glideMin - v) * 2 * dt; // the wings catch
+      v = clamp(v, 2, FOOT.glideMax);
+      // Slow wings steer poorly and drop their nose until there is speed again.
+      const grip = smooth(4, 14, v);
+      _a.set(look.x, look.y, look.z);
+      _b.copy(vel).multiplyScalar(1 / (speed || 1)).lerp(_a, 1 - Math.exp(-(0.4 + 3 * grip) * dt)).normalize();
+      vel.copy(_b).multiplyScalar(v);
+      vel.y -= (1.4 + (1 - grip) * 9) * dt;
     } else {
       const drag = Math.exp(-FOOT.airDrag * dt);
       vel.x = vel.x * drag + wx * FOOT.air * FOOT.airDrag * dt;

@@ -46,7 +46,7 @@ export function createCamera(camera) {
       const a = o.a + o.t * 0.055, r = aboard ? 58 : 16;
       at.copy(g.pos); at.y += aboard ? 9 : 1;
       camera.position.set(at.x + Math.cos(a) * r, at.y - 5 + o.t * 0.55, at.z + Math.sin(a) * r);
-      camera.up.set(0, 1, 0); camera.lookAt(v.copy(at).add(up.set(0, 3, 0)));
+      camera.up.set(0, 1, 0); camera.lookAt(v.copy(at).add(up.set(0, aboard ? -8 : 0, 0)));
     } else {
       const far = (aboard ? 44 : 8) * c.zoom * c.back;
       at.copy(eye); if (aboard) at.y += 9 * c.back; else at.y += 0.5 * c.back;
