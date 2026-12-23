@@ -326,7 +326,7 @@ function use(g, input) {
   if (what === 'patch') {
     g.scrap -= PATCH;
     balloon.fixed = true;
-    balloon.helium = 70;
+    balloon.helium = g.stats.tank;
     emit(g, 'patched');
   } else if (what === 'torn') {
     emit(g, 'nope', { why: `Torn. ${PATCH - g.scrap} more scrap would patch it` });
@@ -533,6 +533,7 @@ function fly(g, input, dt) {
   for (const isle of ISLANDS) {
     _b.copy(isle.pos).y -= isle.size * 0.45;
     bump(g, _b, isle.size * 1.05 + 4, dt);
+    slideOut(g, _b, isle.size * 1.05 + 10, dt);
   }
 
   vel.x *= Math.exp(-FLIGHT.hDrag * dt);
@@ -548,7 +549,7 @@ function fly(g, input, dt) {
 
   const thin = smooth(FLIGHT.thinFrom, FLIGHT.thinTo, pos.y);
   const leak = g.inRiver ? 0 : (FLIGHT.leak + thin * FLIGHT.thinLeak) * g.stats.leak;
-  const used = (g.burning ? FLIGHT.burn : 0) + leak;
+  const used = ((g.burning ? FLIGHT.burn : 0) + leak) * (g.step < 5 ? FLIGHT.firstBurn : 1);
   const before = g.helium;
   g.helium = Math.max(0, g.helium - used * dt);
   if (before > 0 && g.helium === 0) { g.tally.empties++; emit(g, 'empty'); }
@@ -562,6 +563,15 @@ function bump(g, c, r, dt) {
   _a.copy(g.pos).sub(c);
   const d = _a.length();
   if (d < r && d > 0.01) g.vel.addScaledVector(_a, ((r - d) * 9 * dt) / d);
+}
+
+// Rising into the underside of an island, the balloon slides out and round it.
+// From the basket you cannot see what is above you, so it must never wedge there.
+function slideOut(g, c, r, dt) {
+  const dx = g.pos.x - c.x, dy = g.pos.y - c.y, dz = g.pos.z - c.z;
+  if (dy > 0 || dx * dx + dy * dy + dz * dz > r * r) return;
+  const h = Math.hypot(dx, dz), push = (26 + 26 * (1 - clamp(h / r, 0, 1))) * dt;
+  g.vel.x += (h > 0.5 ? dx / h : 1) * push; g.vel.z += (h > 0.5 ? dz / h : 0) * push;
 }
 
 export function nearestOnRiver(rv, p, out = {}) {
@@ -642,7 +652,8 @@ function scrapStep(g, dt) {
   for (let i = g.scraps.length - 1; i >= 0; i--) {
     const s = g.scraps[i];
     const d = s.pos.distanceTo(pos);
-    if (d > SCRAP.forget || s.pos.y > SCRAP.top + 60) { g.scraps.splice(i, 1); continue; }
+    // Clusters left far below are let go, so new ones turn up at your own height.
+    if (d > SCRAP.forget || s.pos.y > SCRAP.top + 60 || (g.mode === 'balloon' && pos.y - s.pos.y > SCRAP.below)) { g.scraps.splice(i, 1); continue; }
     if (d < magnet && g.scrap < g.stats.cargo) s.pulled = true;
     if (s.pulled && g.scrap < g.stats.cargo) {
       s.pull = (s.pull || 0) + dt;
@@ -675,13 +686,13 @@ function strewScrap(g) {
   });
 }
 
-function spawnScrap(g) {
+function spawnScrap(g, at = null) {
   const r = g.rand;
   const a = r() * Math.PI * 2;
   const d = SCRAP.near + r() * (SCRAP.far - SCRAP.near);
-  const x = g.pos.x + Math.cos(a) * d, z = g.pos.z + Math.sin(a) * d;
+  const x = at ? at.x : g.pos.x + Math.cos(a) * d, z = at ? at.z : g.pos.z + Math.sin(a) * d;
   const low = groundHeight(x, z) + (g.mode === 'foot' ? 1.2 : 22);
-  const y = clamp(g.pos.y + (r() - 0.55) * 110, low, SCRAP.top - r() * 90);
+  const y = at ? at.y : clamp(g.pos.y + (r() - 0.55) * 110, low, SCRAP.top - r() * 90);
   const murk = y < 60;
   const count = 3 + Math.floor(r() * 3) + (murk ? 3 : 0);
   const cluster = g.ids++;
@@ -881,7 +892,7 @@ export const STEPS = [
   { say: `Your balloon is torn. Gather ${PATCH} scrap to patch it`, done: (g) => g.scrap >= PATCH || g.balloon.fixed, at: 'scrap' },
   { say: 'Go to the balloon and press E to patch it', done: (g) => g.balloon.fixed, at: 'balloon' },
   { say: 'Press E to climb into the basket', done: (g) => g.mode === 'balloon' || aloft(g), at: 'balloon' },
-  { say: 'Hold Space to burn helium. Rise to the Hearth, above the clouds', done: (g) => g.pos.distanceTo(HEARTH) < 75 || aloft(g), at: 'hearth' },
+  { say: 'Hold Space to burn helium. Rise to the Hearth, above the clouds', done: (g) => (g.pos.distanceTo(HEARTH) < 75 && g.pos.y > HEARTH.y - 14) || aloft(g), at: 'hearth' },
   { say: 'The Hearth is the last light left. Gather 5 scrap to carry it further', done: (g) => g.scrap >= 5 || aloft(g), at: 'scrap' },
   { say: 'Fly toward Ember. Press B, then click to hang a lamp', done: aloft, at: 'star' },
   { say: 'Each lamp must be in reach of the last light. Carry it to Ember', done: (g) => g.lit > 0, at: 'star' },
@@ -898,6 +909,8 @@ export const STEPS = [
 function tutorial(g) {
   while (g.step < STEPS.length && STEPS[g.step].done(g)) {
     g.step++;
+    // The first scrap you go looking for is waiting around the Hearth, on the way to Ember.
+    if (g.step === 5 && !aloft(g)) for (const [x, y, z] of [[74, 230, -52], [34, 238, -98], [98, 226, 14], [-62, 232, -46]]) spawnScrap(g, { x, y, z });
     emit(g, 'step', { step: g.step });
   }
 }

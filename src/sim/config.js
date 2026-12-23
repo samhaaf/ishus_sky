@@ -17,7 +17,8 @@ export const FLIGHT = {
   lift: 18,        // upward push while burning
   vent: 20,        // downward push while venting
   sink: 7,         // downward pull with an empty tank
-  burn: 3.0,       // helium per second while burning
+  burn: 2.6,       // helium per second while burning
+  firstBurn: 0.4,  // ...but the very first climb to the Hearth is kind
   leak: 0.25,      // helium per second, always
   thinFrom: 560,   // above here the air thins and helium leaks faster...
   thinTo: 1250,    // ...reaching its worst here
@@ -51,7 +52,7 @@ export const RIVER = { radius: 30, speed: 50, grip: 1.7 };
 export const SCRAP = {
   clusters: 8,       // clusters kept drifting around the player
   near: 80, far: 300,
-  forget: 460,
+  forget: 460, below: 190,
   top: 540,          // nothing from the ground rises higher than this
   magnet: 17,
   grab: 6,

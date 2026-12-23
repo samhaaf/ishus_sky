@@ -48,12 +48,13 @@ polyhedra. Sea bases become sky bases tethered to nothing.
 - Photorealism.
 - Combat as a core loop.
 - Multiplayer.
-- A finished narrative. We are building a *toy* that feels good to inhabit
-  before we build a *game* with goals.
+- A spoken or written story. The sky getting lighter is the story.
+
+v0 was a *toy* that felt good to inhabit. v1 is the *game* built on it, with a
+goal. If the two ever pull apart, the feeling wins.
 
 ## How we work
 
 We keep a five-layer plan in `.memory/` (purpose → features → systems → code →
 deployment). Each layer constrains the one below it. We build the smallest
-thing that produces the target *feeling*, get it playable, then deepen. Today's
-target: a rough but real local build you can fly around in.
+thing that produces the target *feeling*, get it playable, then deepen.

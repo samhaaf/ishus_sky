@@ -34,6 +34,24 @@ test('you wake on foot, and the balloon needs patching before it will fly', () =
   assert.equal(g.mode, 'balloon');
 });
 
+test('the first climb reaches the Hearth, even with a lot of dawdling', () => {
+  const g = createGame();
+  g.me.pos.copy(g.balloon.pos).x += 4; g.scrap = 4;
+  step(g, { ...still, use: true }, 1 / 60); run(g, still, 5); step(g, { ...still, use: true }, 1 / 60);
+  // Up a while, stop and stare a while, never steering toward it until the end.
+  run(g, { ...still, up: true }, 10); run(g, still, 25); run(g, { ...still, down: true }, 4); run(g, { ...still, up: true }, 18);
+  assert.ok(g.balloon.helium > 25, `helium ${g.balloon.helium}`); assert.ok(g.balloon.pos.y > 215, `height ${g.balloon.pos.y}`);
+});
+
+test('rising into the bottom of an island never wedges the balloon', () => {
+  for (const isle of ISLANDS) for (const [ox, oz] of [[0, 0], [6, -3], [-isle.size * 0.6, 4]]) {
+    const g = flying([isle.pos.x + ox, isle.pos.y - isle.size * 1.6 - 40, isle.pos.z + oz]);
+    // Holding Space and pushing at its middle the whole time, as anyone would.
+    run(g, (q) => { q.balloon.helium = 90; const dx = isle.pos.x - q.pos.x, dz = isle.pos.z - q.pos.z, f = Math.hypot(dx, dz) || 1; return { x: f > 3 ? dx / f : 0, z: f > 3 ? dz / f : 0, up: true }; }, 16);
+    assert.ok(g.pos.y > isle.pos.y, `stuck at ${g.pos.y} under an island at ${isle.pos.y}`);
+  }
+});
+
 test('there is always enough scrap by the wreck to patch it', () => {
   for (let seed = 1; seed < 30; seed++) {
     const g = createGame(null, seed);
