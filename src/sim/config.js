@@ -61,12 +61,30 @@ export const STORM = { radius: 235, every: [2.4, 4.2], warn: 1.45, hit: 17, heli
 
 export const FRIEND = { range: 28, relSpeed: 11, time: 3.2, max: 6, magnet: 6, speed: 0.05 };
 
+// Machines need a lit lamp this close. Light is their power and their road.
+export const POWER = 125;
+export const PARCEL_SPEED = 36;
+export const STORE_CAP = 60;    // scrap kept at the Hearth, handed out at any lit lamp
+
 export const PIECES = {
-  lamp:   { name: 'Lamp',   scrap: 5, helium: 20, does: 'Carries the light and refills your helium' },
-  net:    { name: 'Net',    scrap: 6, helium: 0,  does: 'Catches scrap for you while you are away' },
-  garden: { name: 'Garden', scrap: 4, helium: 0,  does: 'Sky creatures come to visit' },
-  deck:   { name: 'Deck',   scrap: 1, helium: 0,  does: 'Build whatever you like' },
+  lamp:  { name: 'Lamp', scrap: 5, helium: 20, does: 'Carries the light, fills your helium, powers machines' },
+  tap:   { name: 'Gust tap', scrap: 4, helium: 0, does: 'Goes on a blue gust. Bottles puffs', on: 'gust', needs: 1 },
+  net:   { name: 'Dew net', scrap: 4, helium: 0, does: 'Goes on a lamp down in the clouds. Catches dew', on: 'lamp', needs: 1 },
+  organ: { name: 'Bubble organ', scrap: 6, helium: 0, does: 'Dew + puffs = bubbles', on: 'lamp', needs: 1 },
+  digger: { name: 'Digger', scrap: 6, helium: 0, does: 'Drop it on a glowing seam. Digs sand, or scrap', on: 'seam', needs: 1 },
+  loom:  { name: 'Chime loom', scrap: 6, helium: 0, does: 'Sand + dew = chimes', on: 'lamp', needs: 2 },
+  press: { name: 'Firework press', scrap: 6, helium: 0, does: 'Sand + puffs = fireworks', on: 'lamp', needs: 3 },
+  deck:  { name: 'Deck', scrap: 1, helium: 0, does: 'Build whatever you like', on: 'lamp', needs: 0 },
 };
-export const PIECE_KEYS = ['lamp', 'net', 'garden', 'deck'];
-export const NET = { every: 14, holds: 8 };
+export const PIECE_KEYS = Object.keys(PIECES);
+
+export const MACHINES = {
+  tap:    { makes: 'puff', every: 4 },
+  net:    { makes: 'dew', every: 4.5 },
+  digger: { makes: 'sand', every: 4.5 },
+  organ:  { makes: 'bubbles', takes: ['dew', 'puff'], every: 5, delight: true },
+  loom:   { makes: 'chimes', takes: ['sand', 'dew'], every: 5, delight: true },
+  press:  { makes: 'fireworks', takes: ['sand', 'puff'], every: 5, delight: true },
+};
+export const DEW_TOP = 262;   // nets only catch dew below here, among the clouds
 export const CELL = { x: 8.6, y: 5, z: 8.6 };

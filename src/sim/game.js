@@ -2,11 +2,12 @@
 // for the picture and the sound to react to. The balance bot plays this directly.
 import { Vector3 } from 'three';
 import {
-  BASE, FLIGHT, FOOT, PATCH, CALL_SPEED, EEL, GUST, NODE, RIVER, SCRAP, STORM, FRIEND, PIECES, NET, CELL,
+  BASE, FLIGHT, FOOT, PATCH, CALL_SPEED, EEL, GUST, NODE, RIVER, SCRAP, STORM, FRIEND, PIECES, MACHINES, POWER, DEW_TOP, CELL,
 } from './config.js';
 import {
-  HEARTH, START, WRECK, STARS, STORM_POS, GUSTS, RIVERS, ISLANDS, RELICS, EELS, groundHeight, isleSurface, rng,
+  HEARTH, START, WRECK, STARS, STORM_POS, GUSTS, RIVERS, ISLANDS, RELICS, EELS, SEAMS, groundHeight, isleSurface, rng,
 } from './layout.js';
+import { factoryStep, forgetMachine, newMachine, relink, satisfied } from './factory.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -34,6 +35,8 @@ export function createGame(save = null, seed = 1234) {
     inGust: null, inRiver: null, atNode: null, inStorm: 0,
     nodes: [],
     pieces: [],
+    links: [], webs: 0, parcels: [], made: {},
+    store: 0, storeComing: 0,
     scraps: [],
     creatures: [],
     bolts: [],
@@ -48,7 +51,7 @@ export function createGame(save = null, seed = 1234) {
   };
   g.nodes.push({ id: g.ids++, kind: 'hearth', pos: HEARTH.clone(), source: true, lit: true, want: true, hop: 0, parent: null, wantAt: 0, litT: -99 });
   STARS.forEach((s, i) => g.nodes.push({
-    id: g.ids++, kind: 'star', star: i, pos: s.pos.clone(), source: false, lit: false, want: false, hop: 0, parent: null, wantAt: 0, litT: -99,
+    id: g.ids++, kind: 'star', star: i, pos: s.pos.clone(), source: false, lit: false, want: false, hop: 0, parent: null, wantAt: 0, litT: -99, got: {}, coming: {}, asked: false,
   }));
   spawnCreatures(g);
   for (const e of EELS) {
@@ -99,14 +102,20 @@ export function relight(g, instant = false) {
     if (on && !n.want) n.wantAt = g.t + 0.35 + (n.hop - base) * 0.45;
     n.want = on;
     if (!on && n.lit) { n.lit = false; emit(g, 'dark', { node: n }); }
+    if (!on && n.kind === 'star') n.asked = false;
     if (instant && on && n.kind !== 'star') { n.lit = true; n.litT = -99; }
   }
+  relink(g);
 }
 
 function spreadLight(g) {
   for (const n of g.nodes) {
     if (n.lit || !n.want || g.t < n.wantAt) continue;
     if (n.parent && !n.parent.lit) continue;
+    if (n.kind === 'star' && !satisfied(n)) {
+      if (!n.asked) { n.asked = true; relink(g); emit(g, 'asks', { node: n, star: n.star }); }
+      continue;
+    }
     n.lit = true;
     n.litT = g.t;
     if (n.kind === 'star') {
@@ -119,9 +128,11 @@ function spreadLight(g) {
       g.tracked = nextStar(g);
       emit(g, 'star', { node: n, star: n.star });
       relight(g);
+      relink(g);
       if (g.lit === STARS.length && !g.won) { g.won = true; emit(g, 'morning'); }
       return;
     }
+    relink(g);
     emit(g, 'lit', { node: n });
   }
 }
@@ -137,15 +148,8 @@ export function gapToLight(g, pos) {
 }
 
 export function nextStar(g) {
-  let best = Infinity, pick = -1;
-  for (const n of g.nodes) {
-    if (n.kind !== 'star' || n.lit) continue;
-    let c = gapToLight(g, n.pos).gap;
-    if (n.star === 0) c = -1;             // Ember is always first
-    if (n.star === 4) c += 5000;          // the Crown is meant to be last
-    if (c < best) { best = c; pick = n.star; }
-  }
-  return pick;
+  const n = g.nodes.filter((q) => q.kind === 'star' && !q.lit).sort((p, q) => p.star - q.star)[0];
+  return n ? n.star : -1;
 }
 
 export function trackAnother(g) {
@@ -157,19 +161,56 @@ export function trackAnother(g) {
 
 // ---------------------------------------------------------------- building
 
+export const unlocked = (g, kind) => g.lit >= (PIECES[kind].needs || 0);
+
+// The nearest lit lamp that could power a machine here.
+function powerFor(g, pos) {
+  const { gap, node } = gapToLight(g, pos);
+  return gap <= POWER ? node : null;
+}
+
 // Where a piece would go if placed at `at`, and whether that is allowed.
-export function planPiece(g, kind, at) {
+// `ground` is where you are pointing on the ground, if anywhere.
+export function planPiece(g, kind, at, ground = null) {
   const p = PIECES[kind];
   const plan = { kind, pos: at.clone(), ok: true, why: '', node: null, cell: null, link: null, reaches: [] };
+  const no = (why) => { if (plan.ok) { plan.ok = false; plan.why = why; } return plan; };
+  if (!unlocked(g, kind)) return no('A star will teach you this one');
   if (kind === 'lamp') {
+    const reach = g.stats.reach;
+    let { gap, node } = gapToLight(g, at);
+    // A little too far? Lean back into reach.
+    if (gap > reach && gap < reach * 1.2) {
+      plan.pos.sub(node.pos).setLength(reach * 0.99).add(node.pos);
+      ({ gap, node } = gapToLight(g, plan.pos));
+    }
     let near = Infinity;
-    for (const n of g.nodes) near = Math.min(near, n.pos.distanceTo(at));
-    const { gap, node } = gapToLight(g, at);
+    for (const n of g.nodes) near = Math.min(near, n.pos.distanceTo(plan.pos));
     plan.gap = gap;
     plan.link = node;
-    plan.linked = gap <= g.stats.reach;
-    for (const n of g.nodes) if (!n.lit && n.pos.distanceTo(at) <= g.stats.reach) plan.reaches.push(n);
-    if (near < NODE.spacing) { plan.ok = false; plan.why = 'Too close to another light'; }
+    plan.linked = gap <= reach;
+    for (const n of g.nodes) if (!n.lit && n.pos.distanceTo(plan.pos) <= reach) plan.reaches.push(n);
+    if (near < NODE.spacing) no('Too close to another light');
+  } else if (p.on === 'gust') {
+    let best = 60, gust = null;
+    for (const u of GUSTS) { const d = Math.hypot(u.x - at.x, u.z - at.z); if (d < best) { best = d; gust = u; } }
+    if (!gust) return no('Point at a blue gust');
+    plan.pos.set(gust.x, clamp(at.y, gust.base + 20, gust.top - 25), gust.z);
+    if (g.pieces.some((q) => q.kind === 'tap' && q.pos.distanceTo(plan.pos) < 24)) no('There is a tap here already');
+    plan.link = powerFor(g, plan.pos);
+    if (!plan.link) no(`Needs a lit lamp within ${POWER} m`);
+    plan.node = plan.link;
+  } else if (p.on === 'seam') {
+    const aim = ground || at;
+    let best = 45, seam = null;
+    for (const q of SEAMS) { const d = Math.hypot(q.pos.x - aim.x, q.pos.z - aim.z); if (d < best) { best = d; seam = q; } }
+    if (!seam) return no('Point at a glowing seam on the ground');
+    plan.pos.copy(seam.pos); plan.pos.y += 2;
+    plan.seam = seam;
+    if (g.pieces.some((q) => q.kind === 'digger' && q.pos.distanceTo(plan.pos) < 10)) no('There is a digger here already');
+    plan.link = powerFor(g, plan.pos);
+    if (!plan.link) no(`Needs a lit lamp within ${POWER} m`);
+    plan.node = plan.link;
   } else {
     let best = 52, host = null;
     for (const n of g.nodes) {
@@ -177,23 +218,24 @@ export function planPiece(g, kind, at) {
       const d = n.pos.distanceTo(at);
       if (d < best) { best = d; host = n; }
     }
-    if (!host) { plan.ok = false; plan.why = 'Build this beside one of your lamps'; return plan; }
+    if (!host) return no('Build this beside one of your lamps');
     const c = [Math.round((at.x - host.pos.x) / CELL.x), Math.round((at.y - host.pos.y) / CELL.y), Math.round((at.z - host.pos.z) / CELL.z)];
     // Settle onto a free cell that touches the base, so pieces always join up.
     const cell = touchingCell(g, host, c);
     plan.node = host;
     plan.cell = cell;
     plan.pos.set(host.pos.x + cell[0] * CELL.x, host.pos.y + cell[1] * CELL.y, host.pos.z + cell[2] * CELL.z);
+    if (kind === 'net' && plan.pos.y > DEW_TOP) no('Too high for dew. Use a lamp down in the clouds');
   }
-  if (plan.ok && g.scrap < p.scrap) { plan.ok = false; plan.why = `Needs ${p.scrap} scrap`; }
-  if (plan.ok && g.helium < p.helium + 3) { plan.ok = false; plan.why = `Needs ${p.helium} helium to float`; }
+  if (g.scrap < p.scrap) no(`Needs ${p.scrap} scrap`);
+  if (g.helium < p.helium + 3) no(`Needs ${p.helium} helium to float`);
   return plan;
 }
 
 const key = (c) => c.join(',');
 function touchingCell(g, host, want) {
   const full = new Set(['0,0,0', '0,1,0', '0,2,0']);
-  for (const p of g.pieces) if (p.node === host.id) full.add(key(p.cell));
+  for (const p of g.pieces) if (p.node === host.id && p.cell) full.add(key(p.cell));
   let best = null, bestD = Infinity;
   for (const k of full) {
     const [x, y, z] = k.split(',').map(Number);
@@ -208,8 +250,8 @@ function touchingCell(g, host, want) {
   return best;
 }
 
-export function build(g, kind, at) {
-  const plan = planPiece(g, kind, at);
+export function build(g, kind, at, ground = null) {
+  const plan = planPiece(g, kind, at, ground);
   if (!plan.ok) { emit(g, 'nope', { why: plan.why }); return null; }
   const cost = PIECES[kind];
   g.scrap -= cost.scrap;
@@ -221,8 +263,8 @@ export function build(g, kind, at) {
     g.tally.lamps++;
     relight(g);
   } else {
-    made = { id: g.ids++, kind, pos: plan.pos.clone(), node: plan.node.id, cell: plan.cell, born: g.t };
-    if (kind === 'net') { made.store = 0; made.timer = NET.every; }
+    made = { id: g.ids++, kind, pos: plan.pos.clone(), node: plan.node.id, cell: plan.cell, born: g.t, ...newMachine(kind) };
+    if (plan.seam) made.makes = plan.seam.kind;
     g.pieces.push(made);
   }
   emit(g, 'built', { made, dark: kind === 'lamp' && !made.want });
@@ -241,8 +283,8 @@ export function unbuild(g, at) {
   }
   if (!pick) { emit(g, 'nope', { why: 'Nothing of yours close enough to take back' }); return; }
   if (pick.kind === 'lamp') g.nodes.splice(g.nodes.indexOf(pick), 1);
-  else g.pieces.splice(g.pieces.indexOf(pick), 1);
-  g.scrap = Math.min(g.stats.cargo, g.scrap + PIECES[pick.kind].scrap + (pick.store || 0));
+  else { g.pieces.splice(g.pieces.indexOf(pick), 1); forgetMachine(g, pick); }
+  g.scrap = Math.min(g.stats.cargo, g.scrap + PIECES[pick.kind].scrap);
   relight(g);
   emit(g, 'unbuilt', { made: pick });
 }
@@ -260,7 +302,8 @@ export function step(g, input, dt) {
   if (g.balloon.fixed && g.balloon.puff < 1) g.balloon.puff = Math.min(1, g.balloon.puff + dt / 4.5);
   drinkHelium(g, dt);
   scrapStep(g, dt);
-  netStep(g, dt);
+  factoryStep(g, dt);
+  collect(g, dt);
   creatureStep(g, dt);
   stormStep(g, dt);
   eelStep(g, dt);
@@ -409,7 +452,7 @@ function onFoot(g, input, dt) {
       vel.y -= (m.pack > 0 ? FOOT.light : FOOT.heavy) * dt;
       vel.y *= Math.exp(-0.95 * dt);
     }
-    ride(g, dt);
+    ride(g, input, dt);
   }
   if (!input.up) m.jumped = false;
 
@@ -482,7 +525,7 @@ function fly(g, input, dt) {
   vel.x += Math.sin(g.t * 0.13) * 0.55 * dt;
   vel.z += Math.cos(g.t * 0.17) * 0.55 * dt;
 
-  ride(g, dt);
+  ride(g, input, dt);
 
   // Islands and lamps are solid, softly.
   for (const isle of ISLANDS) {
@@ -534,15 +577,21 @@ export function nearestOnRiver(rv, p, out = {}) {
   return out;
 }
 
+// Rivers carry you only if you let them: push across or against and they let go.
 const _near = {};
-function ride(g, dt) {
+function ride(g, input, dt) {
   const was = g.inRiver;
   g.inRiver = null;
   for (const rv of RIVERS) {
     nearestOnRiver(rv, g.pos, _near);
     if (_near.d > RIVER.radius) continue;
     if (!rv.closed && _near.i > rv.pts.length - 6) continue; // let go at the end
-    const hold = 1 - smooth(RIVER.radius * 0.5, RIVER.radius, _near.d) * 0.7;
+    let hold = 1 - smooth(RIVER.radius * 0.5, RIVER.radius, _near.d) * 0.7;
+    const push = Math.hypot(input.x, input.z);
+    const t = rv.tan[_near.i];
+    if (push > 0.3 && (input.x * t.x + input.z * t.z) / push < 0.45) hold *= 0.12;
+    else if (input.up || input.down) hold *= 0.35;
+    if (hold < 0.2) continue;
     _a.copy(rv.tan[_near.i]).multiplyScalar(RIVER.speed);
     _b.copy(rv.pts[_near.i]).sub(g.pos).multiplyScalar(0.5);
     _a.add(_b).sub(g.vel);
@@ -642,20 +691,14 @@ function spawnScrap(g) {
   }
 }
 
-function netStep(g, dt) {
-  for (const p of g.pieces) {
-    if (p.kind !== 'net') continue;
-    if (p.store < NET.holds) {
-      p.timer -= dt;
-      if (p.timer <= 0) { p.timer = NET.every; p.store++; }
-    }
-    if (p.store > 0 && g.scrap < g.stats.cargo && p.pos.distanceTo(g.pos) < 34) {
-      p.store--;
-      g.scrap++;
-      g.tally.scrap++;
-      emit(g, 'scrap', { pos: p.pos.clone(), full: g.scrap >= g.stats.cargo });
-    }
-  }
+// Scrap dug up by machines goes to the Hearth, and any lit lamp hands it out.
+function collect(g, dt) {
+  g.collectT = Math.max(0, (g.collectT || 0) - dt);
+  if (!g.atNode || g.store < 1 || g.scrap >= g.stats.cargo || g.collectT > 0) return;
+  g.collectT = 0.16;
+  g.store--;
+  g.scrap++;
+  emit(g, 'scrap', { pos: g.atNode.pos.clone(), full: g.scrap >= g.stats.cargo });
 }
 
 // ---------------------------------------------------------------- creatures
@@ -684,7 +727,7 @@ function spawnCreatures(g) {
 function creatureStep(g, dt) {
   const r = g.rand;
   let slot = 0;
-  const gardens = g.pieces.filter((p) => p.kind === 'garden');
+  const gardens = g.pieces.filter((p) => MACHINES[p.kind]?.delight);
   const mySpeed = g.vel.length();
   for (const c of g.creatures) {
     const d = c.pos.distanceTo(g.pos);
@@ -829,6 +872,7 @@ function relicStep(g) {
 
 // ---------------------------------------------------------------- first flight
 
+const has = (g, kind) => g.pieces.some((p) => p.kind === kind);
 const aloft = (g) => g.tally.lamps > 0;
 export const STEPS = [
   { say: 'Look with the mouse. Walk with W A S D', done: (g) => g.moved > 9 || g.balloon.fixed },
@@ -839,6 +883,14 @@ export const STEPS = [
   { say: 'The Hearth is the last light left. Gather 5 scrap to carry it further', done: (g) => g.scrap >= 5 || aloft(g), at: 'scrap' },
   { say: 'Fly toward Ember. Press B, then click to hang a lamp', done: aloft, at: 'star' },
   { say: 'Each lamp must be in reach of the last light. Carry it to Ember', done: (g) => g.lit > 0, at: 'star' },
+  { say: 'Tide will only wake for bubbles. Bubbles are dew and puffs. Put a Gust tap on a blue gust near a lamp', done: (g) => has(g, 'tap') || g.lit > 1, at: 'gust' },
+  { say: 'Hang a Dew net on a lamp down in the clouds', done: (g) => has(g, 'net') || g.lit > 1, at: 'lamp' },
+  { say: 'Now a Bubble organ on any lamp. The light carries everything for you', done: (g) => has(g, 'organ') || g.lit > 1, at: 'lamp' },
+  { say: 'Watch the little balloons go. Now carry the light to Tide, and send it bubbles', done: (g) => g.lit > 1, at: 'star' },
+  { say: 'Root wants chimes, made from sand and dew. Go under the clouds and drop a Digger on a green seam', done: (g) => g.pieces.some((p) => p.makes === 'sand') || g.lit > 2, at: 'sand' },
+  { say: 'Build a Chime loom on a lamp, and carry the light down to Root', done: (g) => g.lit > 2, at: 'star' },
+  { say: 'Thunder wants fireworks: sand and puffs. The storm hides it. Keep moving when the air glows', done: (g) => g.lit > 3, at: 'star' },
+  { say: 'The Crown wants everything at once. Climb to the top of the sky', done: (g) => g.lit > 4, at: 'star' },
 ];
 
 function tutorial(g) {
@@ -859,8 +911,11 @@ export function snapshot(g) {
     balloon: xyz(g.balloon.pos), helium: g.balloon.helium, fixed: g.balloon.fixed,
     stars: g.nodes.filter((n) => n.kind === 'star' && n.lit).map((n) => STARS[n.star].key),
     lamps: g.nodes.filter((n) => n.kind === 'lamp').map((n) => ({
-      p: xyz(n.pos), with: g.pieces.filter((p) => p.node === n.id).map((p) => [p.kind, ...p.cell, p.store || 0]),
+      p: xyz(n.pos), with: g.pieces.filter((p) => p.node === n.id && p.cell).map((p) => [p.kind, ...p.cell]),
     })),
+    out: g.pieces.filter((p) => !p.cell).map((p) => [p.kind, ...xyz(p.pos), p.makes]),
+    got: g.nodes.filter((n) => n.kind === 'star').map((n) => n.got),
+    store: g.store, made: g.made,
     friends: g.creatures.map((c, i) => (c.friend ? i : -1)).filter((i) => i >= 0),
   };
 }
@@ -887,12 +942,18 @@ function restore(g, s) {
   for (const l of s.lamps) {
     const n = { id: g.ids++, kind: 'lamp', pos: new Vector3().fromArray(l.p), source: false, lit: false, want: false, hop: 0, parent: null, wantAt: 0, litT: -99, born: -99 };
     g.nodes.push(n);
-    for (const [kind, x, y, z, store] of l.with) {
-      const p = { id: g.ids++, kind, node: n.id, cell: [x, y, z], born: -99, pos: new Vector3(n.pos.x + x * CELL.x, n.pos.y + y * CELL.y, n.pos.z + z * CELL.z) };
-      if (kind === 'net') { p.store = store; p.timer = NET.every; }
-      g.pieces.push(p);
+    for (const [kind, x, y, z] of l.with) {
+      g.pieces.push({ id: g.ids++, kind, node: n.id, cell: [x, y, z], born: -99, pos: new Vector3(n.pos.x + x * CELL.x, n.pos.y + y * CELL.y, n.pos.z + z * CELL.z), ...newMachine(kind) });
     }
   }
+  relight(g, true);
+  for (const [kind, x, y, z, makes] of s.out) {
+    const pos = new Vector3(x, y, z);
+    const n = powerFor(g, pos) || g.nodes[0];
+    g.pieces.push({ id: g.ids++, kind, node: n.id, cell: null, born: -99, pos, ...newMachine(kind), makes });
+  }
+  s.got.forEach((got, i) => { starNode(g, i).got = { ...got }; });
+  g.store = s.store; g.made = { ...s.made };
   for (const i of s.friends) {
     const c = g.creatures[i];
     if (c) { c.friend = true; c.bond = 1; c.pos.copy(g.pos).add(new Vector3(20, 5, 20)); }
