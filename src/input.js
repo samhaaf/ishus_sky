@@ -1,54 +1,36 @@
-// Keyboard + mouse state. Pure data; systems read from this each frame.
-
-export function createInput(domElement) {
-  const keys = new Set();
-  const state = {
-    keys,
-    // mouse-drag orbit deltas, consumed by the camera each frame
-    dragDX: 0,
-    dragDY: 0,
-    dragging: false,
-    // one-shot edge events, consumed (cleared) by systems each frame
-    pressedBuildToggle: false,
-    pressedPlace: false,
-  };
-
-  const code = (e) => e.code;
-
-  window.addEventListener('keydown', (e) => {
-    // avoid the page scrolling when flying
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
-      e.preventDefault();
-    }
-    if (e.repeat) return;
-    keys.add(code(e));
-    if (e.code === 'KeyB') state.pressedBuildToggle = true;
-    if (e.code === 'Enter') state.pressedPlace = true;
+// Keyboard and mouse. Click to look around with the mouse; Esc lets go.
+export function createInput(el) {
+  const keys = new Set(), once = new Set();
+  const s = { dx: 0, dy: 0, wheel: 0, clicks: 0, locked: false, onKey: null, onLock: null };
+  const typing = new Set(['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Tab']);
+  addEventListener('keydown', (e) => {
+    if (typing.has(e.code)) e.preventDefault();
+    if (e.repeat || e.metaKey || e.ctrlKey) return;
+    keys.add(e.code); once.add(e.code);
+    s.onKey?.(e.code);
   });
-
-  window.addEventListener('keyup', (e) => keys.delete(code(e)));
-
-  // pointer drag to orbit
-  let lastX = 0, lastY = 0;
-  domElement.addEventListener('pointerdown', (e) => {
-    state.dragging = true;
-    lastX = e.clientX; lastY = e.clientY;
-    domElement.setPointerCapture?.(e.pointerId);
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  let dragging = false;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button === 2) { once.add('KeyF'); return; }
+    if (s.locked) s.clicks++;
+    else { dragging = true; s.lock(); }
   });
-  window.addEventListener('pointermove', (e) => {
-    if (!state.dragging) return;
-    state.dragDX += e.clientX - lastX;
-    state.dragDY += e.clientY - lastY;
-    lastX = e.clientX; lastY = e.clientY;
+  addEventListener('pointerup', () => { dragging = false; });
+  addEventListener('mousemove', (e) => {
+    if (!s.locked && !dragging) return;
+    // Browsers sometimes report one wild jump; ignore it.
+    if (Math.abs(e.movementX) > 400 || Math.abs(e.movementY) > 400) return;
+    s.dx += e.movementX; s.dy += e.movementY;
   });
-  window.addEventListener('pointerup', () => { state.dragging = false; });
-
-  // left-click places (when in build mode); ignore clicks that were drags
-  domElement.addEventListener('click', () => { state.pressedPlace = true; });
-
-  // lose focus → drop held keys so the balloon doesn't run away
-  window.addEventListener('blur', () => keys.clear());
-
-  state.held = (c) => keys.has(c);
-  return state;
+  addEventListener('wheel', (e) => { s.wheel += Math.sign(e.deltaY); }, { passive: true });
+  el.addEventListener('contextmenu', (e) => e.preventDefault());
+  document.addEventListener('pointerlockchange', () => { s.locked = document.pointerLockElement === el; if (!s.locked) keys.clear(); s.onLock?.(s.locked); });
+  s.lock = () => { try { const p = el.requestPointerLock?.(); p?.catch?.(() => {}); } catch { /* dragging still works */ } };
+  s.unlock = () => document.exitPointerLock?.();
+  s.held = (...c) => c.some((k) => keys.has(k));
+  s.pressed = (c) => once.delete(c);
+  s.clear = () => { once.clear(); s.dx = s.dy = s.wheel = s.clicks = 0; };
+  return s;
 }

@@ -3,132 +3,43 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Ishu's Sky — drift, harvest, build</title>
-    <style>
-      :root {
-        --ink: #e9f4ff;
-        --ink-soft: rgba(233, 244, 255, 0.7);
-        --panel: rgba(8, 18, 32, 0.42);
-        --accent: #8fe0ff;
-        --good: #b7ffcf;
-      }
-      * { margin: 0; padding: 0; box-sizing: border-box; }
-      html, body { height: 100%; overflow: hidden; background: #0b1622; }
-      body {
-        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-        color: var(--ink);
-        -webkit-font-smoothing: antialiased;
-      }
-      #app { position: fixed; inset: 0; }
-      canvas { display: block; }
-
-      /* ---- HUD ---- */
-      #hud { position: fixed; inset: 0; pointer-events: none; }
-
-      .panel {
-        position: absolute;
-        background: var(--panel);
-        backdrop-filter: blur(8px);
-        -webkit-backdrop-filter: blur(8px);
-        border: 1px solid rgba(143, 224, 255, 0.18);
-        border-radius: 14px;
-        padding: 14px 16px;
-      }
-
-      #resources {
-        top: 18px; left: 18px;
-        min-width: 180px;
-      }
-      #resources .title {
-        font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
-        color: var(--ink-soft); margin-bottom: 8px;
-      }
-      #resources .row { display: flex; align-items: baseline; gap: 8px; }
-      #resources .val { font-size: 30px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
-      #resources .unit { font-size: 13px; color: var(--ink-soft); }
-      #resources .alt { margin-top: 6px; font-size: 12px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
-
-      #controls {
-        bottom: 18px; left: 18px;
-        font-size: 12.5px; line-height: 1.7; color: var(--ink-soft);
-        max-width: 280px;
-      }
-      #controls b { color: var(--ink); font-weight: 600; }
-      kbd {
-        display: inline-block; min-width: 18px; text-align: center;
-        padding: 1px 6px; border-radius: 6px;
-        background: rgba(143, 224, 255, 0.12);
-        border: 1px solid rgba(143, 224, 255, 0.25);
-        color: var(--ink); font-size: 11px; font-family: inherit;
-      }
-
-      #buildbar {
-        bottom: 18px; left: 50%; transform: translateX(-50%);
-        text-align: center; display: none;
-      }
-      #buildbar.on { display: block; }
-      #buildbar .mode { color: var(--good); font-weight: 700; letter-spacing: 0.04em; }
-      #buildbar .hint { font-size: 12px; color: var(--ink-soft); margin-top: 4px; }
-      #buildbar .cost { color: var(--accent); font-weight: 600; }
-
-      #toast {
-        position: absolute; top: 22px; left: 50%; transform: translateX(-50%) translateY(-12px);
-        background: rgba(8, 18, 32, 0.6); border: 1px solid rgba(143,224,255,0.25);
-        border-radius: 999px; padding: 8px 18px; font-size: 13px;
-        opacity: 0; transition: opacity .35s ease, transform .35s ease;
-      }
-      #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
-
-      #title {
-        position: absolute; top: 16px; right: 18px; text-align: right;
-      }
-      #title .game { font-size: 14px; font-weight: 700; letter-spacing: 0.02em; }
-      #title .tag { font-size: 11px; color: var(--ink-soft); margin-top: 2px; }
-
-      #crosshair {
-        position: absolute; top: 50%; left: 50%;
-        width: 18px; height: 18px; transform: translate(-50%, -50%);
-        display: none;
-      }
-      #crosshair.on { display: block; }
-      #crosshair::before, #crosshair::after {
-        content: ""; position: absolute; background: var(--good);
-      }
-      #crosshair::before { left: 50%; top: 0; width: 2px; height: 100%; transform: translateX(-50%); }
-      #crosshair::after { top: 50%; left: 0; height: 2px; width: 100%; transform: translateY(-50%); }
-    </style>
+    <title>Ishu's Sky</title>
+    <meta name="description" content="The sun is stuck under the horizon. Take a balloon up through the clouds, build a road of light, and bring back the morning." />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2c6 0 10 4.500 10 10 0 6-6 9-7.500 13h-5C12 21 6 18 6 12 6 6.500 10 2 16 2z' fill='%23ff7a59'/%3E%3Cpath d='M16 2c2.500 0 4 4.500 4 10s-1.500 9-2 13h-4c-.5-4-2-7.500-2-13S13.500 2 16 2z' fill='%23ffd166'/%3E%3Crect x='13' y='26' width='6' height='4' rx='1' fill='%238a5a32'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
-  <body>
-    <div id="app"></div>
-
-    <div id="hud">
-      <div id="resources" class="panel">
-        <div class="title">Cargo</div>
-        <div class="row"><span class="val" data-helium>0</span><span class="unit">helium</span></div>
-        <div class="alt">altitude <span data-altitude>0</span> m · bases <span data-bases>0</span></div>
-      </div>
-
-      <div id="title">
-        <div class="game">Ishu's Sky</div>
-        <div class="tag">drift · harvest · build</div>
-      </div>
-
-      <div id="controls" class="panel">
-        <div><b>Move</b> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> &nbsp; <b>Up/Down</b> <kbd>Space</kbd> / <kbd>Shift</kbd></div>
-        <div><b>Look</b> drag mouse · <kbd>Q</kbd><kbd>E</kbd></div>
-        <div><b>Build</b> <kbd>B</kbd> &nbsp; <b>Place</b> click / <kbd>Enter</kbd></div>
-        <div style="margin-top:6px">Fly into rising blue gusts to harvest helium.</div>
-      </div>
-
-      <div id="buildbar" class="panel">
-        <div class="mode">BUILD MODE</div>
-        <div class="hint">place sky-base block · cost <span class="cost" data-buildcost>10</span> helium · <kbd>B</kbd> to exit</div>
-      </div>
-
-      <div id="crosshair"></div>
-      <div id="toast"></div>
+  <body class="loading">
+    <canvas id="view"></canvas>
+    <div id="hud" aria-live="off">
+      <div class="top"><div class="compass" data-id="compass"><u></u></div><div class="alt"><b data-id="alt"></b><span data-id="band"></span></div></div>
+      <svg class="dawn" viewBox="0 0 120 76" aria-hidden="true"><defs><clipPath id="hz"><rect width="120" height="56"/></clipPath></defs><circle data-id="sun" cx="60" cy="62" r="13" clip-path="url(#hz)"/><path d="M6 56H114"/><g data-id="pips"></g></svg>
+      <div class="gauge" data-id="gauge"><svg viewBox="0 0 110 110" aria-hidden="true"><circle class="bg" cx="55" cy="55" r="46"/><circle class="fg" data-id="ring" cx="55" cy="55" r="46"/><circle class="fg2" data-id="ring2" cx="55" cy="55" r="38"/></svg><b data-id="helium"></b><span>helium</span><i data-id="tankname"></i></div>
+      <div class="cargo"><div data-id="scrapbox"><b data-id="scrap"></b><span data-id="cargo"></span><i>scrap</i></div><div class="store" data-id="store"><b data-id="storen"></b><i>waiting at any lit lamp</i></div></div>
+      <div class="marker" data-id="marker"><s></s><p><b data-id="mname"></b><span data-id="mdist"></span></p></div>
+      <div class="dot" data-id="dot"></div>
+      <div class="use" data-id="use"><kbd data-id="usekey">E</kbd><span data-id="usetext"></span></div>
+      <div class="info" data-id="info"><b data-id="iname"></b><span data-id="istate"></span></div>
+      <div class="goal" data-id="goal"></div>
+      <div class="build" data-id="build"><div class="what"><b data-id="bname"></b><span data-id="bdoes"></span><em data-id="bwhy"></em></div><div class="slots" data-id="slots"></div><small><kbd>1</kbd>&ndash;<kbd>8</kbd> or wheel to choose &nbsp; <kbd>X</kbd> take back &nbsp; <kbd>B</kbd> put away</small></div>
+      <div class="toast" data-id="toast"></div>
+      <div class="card" data-id="card"><span data-id="ckick"></span><b data-id="ctitle"></b><p data-id="cbody"></p></div>
     </div>
-
+    <div id="morning"><h2>Morning.</h2><p></p><button type="button">Keep flying</button></div>
+    <div id="title">
+      <h1>Ishu&rsquo;s Sky</h1>
+      <p class="pitch">The sun is stuck under the horizon.<br />Five stars have gone out. Go and wake them.</p>
+      <div class="go"><button type="button" id="play">Begin</button><button type="button" id="fresh" class="quiet" hidden>Start a new sky</button></div>
+      <dl>
+        <div><dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Move</dd></div>
+        <div><dt><kbd>Mouse</kbd></dt><dd>Look</dd></div>
+        <div><dt><kbd>Space</kbd> <kbd>Shift</kbd></dt><dd>Rise, sink</dd></div>
+        <div><dt><kbd>E</kbd></dt><dd>In and out of the balloon</dd></div>
+        <div><dt><kbd>R</kbd></dt><dd>Whistle for the balloon</dd></div>
+        <div><dt><kbd>B</kbd></dt><dd>Build</dd></div>
+        <div><dt><kbd>V</kbd></dt><dd>See yourself from outside</dd></div>
+        <div><dt><kbd>M</kbd></dt><dd>Sound</dd></div>
+      </dl>
+    </div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

@@ -1,15 +1,18 @@
 {
-  "name": "ishus_game",
+  "name": "ishus_sky",
   "private": true,
-  "version": "0.1.0",
-  "description": "Drift the open sky in a hot air balloon, harvest rising resources, and build floating bases. Subnautica, inverted skyward.",
+  "version": "1.0.0",
+  "description": "Take a hot air balloon up through the clouds, build a road of light, and bring back the morning. Subnautica, inverted skyward.",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test test/",
+    "balance": "node test/balance.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/josefin-sans": "^5.3.1",
     "three": "^0.169.0"
   },
   "devDependencies": {
