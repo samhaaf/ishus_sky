@@ -19,17 +19,28 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      # Every version keeps its own address; the base address is the latest one.
+      #   /ishus_sky/v0/  the original sandbox, built from the v0 tag
+      #   /ishus_sky/     the latest version
       - uses: actions/checkout@v4
+        with:
+          ref: v0
+          path: v0
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: v0/package-lock.json
+      - run: npm ci && npm run build -- --base=./
+        working-directory: v0
+      - run: |
+          mkdir site
+          cp -r v0/dist site/v0
+          cp -r site/v0/. site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
