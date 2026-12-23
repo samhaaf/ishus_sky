@@ -295,6 +295,7 @@ export function unbuild(g, at) {
 //        look: a unit vector, and one-shot presses: use, call, dash
 export function step(g, input, dt) {
   g.t += dt;
+  if (input.look) g.look = input.look;
   if (input.use) use(g, input);
   if (input.call) callBalloon(g);
   if (g.mode === 'balloon') fly(g, input, dt);
@@ -361,7 +362,9 @@ function drift(g, dt) {
   const b = g.balloon;
   if (!b.fixed) return;
   if (b.called) {
+    // It pulls up in front of you, where you can see it come.
     _a.copy(g.me.pos); _a.y += 2;
+    if (!g.me.grounded && g.look) { const f = Math.hypot(g.look.x, g.look.z) || 1; _a.x += g.look.x / f * 8; _a.z += g.look.z / f * 8; }
     const floor = groundHeight(_a.x, _a.z) + 3;
     if (_a.y < floor) _a.y = floor;
     _a.sub(b.pos);

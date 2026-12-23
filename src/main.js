@@ -187,14 +187,14 @@ function control() {
 }
 function lights(dt) {
   // The brightest things nearby light the clouds; the closest few light solid things.
-  const list = [], add = (p, dy, R, c, k) => { const d = Math.hypot(p.x - camera.position.x, p.y + dy - camera.position.y, p.z - camera.position.z); list.push({ x: p.x, y: p.y + dy, z: p.z, R, c, k, d, s: d / R }); };
+  const list = [], add = (p, dy, R, c, k, near = 1) => { const d = Math.hypot(p.x - camera.position.x, p.y + dy - camera.position.y, p.z - camera.position.z); list.push({ x: p.x, y: p.y + dy, z: p.z, R, c, k, d, near, s: d / R }); };
   for (const n of g.nodes) { if (n.kind === 'star') { const on = works.stars[n.star].on; if (on > 0.02) add(n.pos, 0, 90, works.stars[n.star].color, 1.5 * on); } else if (n.lit) add(n.pos, n.kind === 'lamp' ? 9 : 0, n.kind === 'lamp' ? 36 : 48, [1, 0.56, 0.24], 0.85 * Math.min(1, (g.t - n.litT) * 1.5)); }
-  if (balloon.burn > 0.05) add(g.balloon.pos, 5, 24, [1, 0.5, 0.2], balloon.burn * 0.9);
+  if (balloon.burn > 0.05) add(g.balloon.pos, 5, 24, [1, 0.5, 0.2], balloon.burn * 0.9, 0.1);
   if (flash > 0.02) add(flashPos, 0, 150, [0.8, 0.78, 1], flash * 1.6);
   list.sort((a, b) => a.s - b.s);
   for (let i = 0; i < MAX_LIGHTS; i++) { const l = list[i]; if (l && l.d < 2600) { U.uLightPos.value[i].set(l.x, l.y, l.z, l.R); U.uLightCol.value[i].set(l.c[0] * l.k, l.c[1] * l.k, l.c[2] * l.k); } else U.uLightPos.value[i].w = 0; }
   list.sort((a, b) => a.d - b.d);
-  lamps.forEach((q, i) => { const l = list[i]; if (l && l.d < 240) { q.position.set(l.x, l.y, l.z); q.color.setRGB(...l.c); q.intensity = l.k * l.R * 11 * Math.min(1, (240 - l.d) / 60); q.distance = l.R * 3.2; } else q.intensity = 0; });
+  lamps.forEach((q, i) => { const l = list[i]; if (l && l.d < 240) { q.position.set(l.x, l.y, l.z); q.color.setRGB(...l.c); q.intensity = l.near * l.k * l.R * 11 * Math.min(1, (240 - l.d) / 60); q.distance = l.R * 3.2; } else q.intensity = 0; });
 }
 
 let settled = false, last = performance.now(), slow = 0, frames = 0, warm = 0;

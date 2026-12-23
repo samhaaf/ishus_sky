@@ -151,7 +151,7 @@ export function createWorks(scene, sparks) {
         if (p.kind === 'lamp') {
           v.copy(p.pos); v.y += 9.3 + bob;
           const f = o.lit * (0.95 + 0.05 * Math.sin(g.t * 5 + p.id));
-          glow.add(v, 16, WARM, 0.40 * f); glow.add(v, 2.8, [1, 0.74, 0.42], 0.95 * f);
+          glow.add(v, 12, WARM, 0.26 * f); glow.add(v, 2.6, [1, 0.74, 0.42], 0.85 * f);
           if (!p.lit) glow.add(v, 1.2, [0.35, 0.45, 0.8], 0.25);
         } else if (MACHINES[p.kind]) {
           const c = GOOD_COLOR[p.makes];
