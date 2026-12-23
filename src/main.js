@@ -45,8 +45,8 @@ createIslands(world);
 const hearth = createHearth(world, HEARTH);
 const balloon = createBalloon(world);
 const me = createTraveller(world);
-const eyeWings = createWings(); camera.add(eyeWings.group); eyeWings.group.position.set(0, -0.62, -0.75); eyeWings.group.scale.setScalar(0.62);
-const works = createWorks(world, sparks), ghost = createGhost(world);
+const eyeWings = createWings(); camera.add(eyeWings.group); eyeWings.group.position.set(0, -0.98, -0.62); eyeWings.group.scale.setScalar(0.6);
+const works = createWorks(world, sparks), ghost = createGhost(glowScene);
 const creatures = createCreatures(world), eels = createEels(world), whale = createWhale(world), fish = createFish(world), loose = createLoose(world, glowScene);
 const input = createInput(canvas), cam = createCamera(camera), audio = createAudio();
 const hud = createHud(makeIcons(renderer, models()));
@@ -70,7 +70,7 @@ function showTitle(paused) {
 }
 // Before a new sky begins, the title shows where it is going: up above the clouds.
 let teaser = false;
-function tease() { if (old || teaser) return; teaser = true; const b = g.balloon; b.fixed = true; b.puff = 1; b.helium = 80; b.pos.set(34, 238, -34); }
+function tease() { if (old || teaser) return; teaser = true; const b = g.balloon; b.fixed = true; b.puff = 1; b.helium = 80; b.pos.set(38, 238, -8); }
 function play() {
   if (teaser) { teaser = false; g = createGame(); cam.yaw = 0.62; cam.pitch = 0.02; fade = 0; pipe.cut(); }
    audio.start(); audio.hush(false); body.classList.remove('titled'); ui.playing = true; input.clear(); input.lock(); }
@@ -145,7 +145,7 @@ const ON = {
   morning: () => {
     ui.cinema = 'morning'; ui.building = false; const m = Math.floor(g.t / 60), goods = ['bubbles', 'chimes', 'fireworks'].map((k) => `${g.made[k] || 0} ${k}`);
     cam.orbit = { t: 0, a: Math.atan2(-U.uSun.value.z, -U.uSun.value.x) - 0.42 };
-    dayBox.querySelector('p').textContent = `You carried the light the whole way up, in ${m} minutes. ${g.tally.lamps} lamps, ${goods[0]}, ${goods[1]}, ${goods[2]}, and ${g.tally.friends} ${g.tally.friends === 1 ? 'friend' : 'friends'}.`;
+    dayBox.querySelector('p').textContent = `You carried the light the whole way up, in ${m} ${m === 1 ? 'minute' : 'minutes'}. ${g.tally.lamps} lamps, ${goods[0]}, ${goods[1]}, ${goods[2]}, and ${g.tally.friends} ${g.tally.friends === 1 ? 'friend' : 'friends'}.`;
     later(7, () => dayBox.classList.add('on')); later(15, () => { dayBox.classList.add('done'); input.unlock(); });
     for (let i = 0; i < 14; i++) later(5 + i * 1.3, () => boom(_w.copy(g.pos).add(_v.set((Math.random() - 0.5) * 130, 4, (Math.random() - 0.5) * 130)).clone()));
     save();
@@ -190,14 +190,18 @@ function lights(dt) {
   lamps.forEach((q, i) => { const l = list[i]; if (l && l.d < 240) { q.position.set(l.x, l.y, l.z); q.color.setRGB(...l.c); q.intensity = l.k * l.R * 11 * Math.min(1, (240 - l.d) / 60); q.distance = l.R * 3.2; } else q.intensity = 0; });
 }
 
-let last = performance.now(), slow = 0, frames = 0, warm = 0;
+let settled = false, last = performance.now(), slow = 0, frames = 0, warm = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const raw = (now - last) / 1000; last = now;
   tick(Math.min(raw, 0.05));
   // Keep it smooth on slower machines by drawing a little less finely.
   if (document.hidden || ++warm < 90 || raw > 0.4) return;
-  slow += raw; if (++frames >= 70) { const avg = slow / frames; if (avg > 0.0235 && pipe.level > 0) pipe.setLevel(pipe.level - 1); slow = 0; frames = 0; }
+  slow += raw;
+  if (++frames < 70) return;
+  const avg = slow / frames; slow = 0; frames = 0;
+  if (avg > 0.0235 && pipe.level > 0) { pipe.setLevel(pipe.level - 1); settled = true; }
+  else if (avg < 0.0098 && !settled && pipe.level < pipe.levels - 1 && devicePixelRatio > 1) { pipe.setLevel(pipe.level + 1); settled = true; }
 }
 function tick(dt) {
   if (ui.playing) { control(); }
@@ -207,16 +211,16 @@ function tick(dt) {
     for (let i = 0; i < n; i++) { step(g, move, dt / n); move.use = move.call = move.dash = false; }
     if (ui.cinema) g.balloon.helium = Math.max(g.balloon.helium, 40);
   } else g.t += dt;
-  for (const e of g.events) { ON[e.type]?.(e); audio.play(e); }
-  g.events.length = 0;
+  const events = g.events.splice(0);
+  for (const e of events) { ON[e.type]?.(e); audio.play(e); }
   for (let i = jobs.length - 1; i >= 0; i--) { const j = jobs[i]; if (j.bolt) { j.life -= dt; if (j.life <= 0) jobs.splice(i, 1); else { _v.copy(j.bolt); _v.y += 190; let a = _v.clone(); for (let k = 1; k <= 9; k++) { const b = new THREE.Vector3().lerpVectors(_v, j.bolt, k / 9); if (k < 9) { b.x += (Math.random() - 0.5) * 20; b.z += (Math.random() - 0.5) * 20; } beams.add(a, b, 2.6, [0.85, 0.78, 1], 5 * j.life / 0.28, 1, 1); a = b; } } continue; } j.t -= dt; if (j.t <= 0) { jobs.splice(i, 1); j.f(); } }
 
   const goal = DAWN[g.lit]; ui.dawn += Math.sign(goal - ui.dawn) * Math.min(Math.abs(goal - ui.dawn), dt * (g.won ? 0.034 : 0.045));
-  balloon.update(g, dt, glow); balloon.group.updateMatrixWorld();
+  balloon.update(g, dt, glow, cam.yaw); balloon.group.updateMatrixWorld();
   if (!teaser) cam.update(g, balloon.group, input, dt);
   else {
     const a = 2.35 + Math.sin(g.t * 0.05) * 0.22; g.balloon.pos.y = 236 + Math.sin(g.t * 0.3) * 2.5;
-    camera.position.set(Math.cos(a) * 88, 222 + Math.sin(g.t * 0.07) * 5, -Math.sin(a) * -88); camera.lookAt(_v.set(16, 236, -30));
+    camera.position.set(Math.cos(a) * 84, 226 + Math.sin(g.t * 0.07) * 4, Math.sin(a) * 84); camera.lookAt(_v.set(-14, 233, -52));
   }
   input.dx = input.dy = 0;
   U.uTime.value = g.t;
@@ -240,7 +244,7 @@ function tick(dt) {
   sparks.update(dt); lights(dt); glow.flush(); beams.flush();
 
   pipe.own.uHurt.value = Math.max(hud.flash, g.balloon.fixed && g.helium < g.tank * 0.12 && ui.playing ? 0.3 + 0.15 * Math.sin(g.t * 5) : 0); pipe.own.uSpeed.value = Math.max(0, Math.min(1, (g.vel.length() - 24) / 30)) * (ui.cinema ? 0 : 1);
-  fade = Math.min(1, fade + dt * 0.8); pipe.own.uFade.value = fade * fade; pipe.own.uExposure.value = 1.18 + air.murk * 0.85 * (1 - ui.dawn * 0.4) - ui.dawn * 0.26;
+  fade = Math.min(1, fade + dt * 0.8); pipe.own.uFade.value = fade * fade; pipe.own.uExposure.value = 1.18 + air.murk * 0.85 * (1 - ui.dawn * 0.4) - ui.dawn * 0.10;
   pipe.render(world, glowScene, camera);
   if (ui.playing) hud.update(g, cam, camera, ui, dt); audio.update(g, air.murk);
   if (ui.playing && (saveT += dt) > 12) { saveT = 0; save(); }
@@ -251,5 +255,5 @@ input.onKey = (k) => { if (k === 'KeyM') { const m = audio.mute(); if (ui.playin
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); pipe.resize(); });
 pipe.setLevel(2);
 tease(); body.classList.remove('loading'); showTitle(false);
-if (new URLSearchParams(location.search).has('debug')) window.sky = { get g() { return g; }, ui, cam, camera, pipe, tick, play, THREE, build, input, stop() { frame = () => {}; }, set(f) { f(g); }, HEARTH, STARS, renderer, startQuiet() { input.lock = () => {}; play(); } };
+if (new URLSearchParams(location.search).has('debug')) window.sky = { get g() { return g; }, get whale() { return whale.pos; }, ui, cam, camera, pipe, tick, play, THREE, build, input, stop() { frame = () => {}; }, set(f) { f(g); }, HEARTH, STARS, renderer, startQuiet() { input.lock = () => {}; play(); } };
 requestAnimationFrame(frame);

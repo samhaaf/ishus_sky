@@ -26,10 +26,13 @@ vec4 haze(vec3 ro, vec3 rd, float dist) {
   float k = rd.y / H;
   float q = abs(k * dist) < 0.001 ? dist : (1.0 - exp(-clamp(dist * k, -30.0, 60.0))) / k;
   float m = 0.0068 * exp(-(max(ro.y, -70.0) + 45.0) / H) * q;
-  m = clamp(m, 0.0, 40.0);
+  // Seen from above, the murk closes over like deep water.
+  float above = smoothstep(70.0, 210.0, ro.y);
+  m = clamp(m * (1.0 + above * 2.6), 0.0, 40.0);
   vec3 far = skyBase(normalize(vec3(rd.x, max(rd.y, -0.02) * 0.6 + 0.015, rd.z)));
   // Light sifting down from above, and none from below.
   vec3 murk = uMurk * (1.0 + 1.6 * smoothstep(-0.2, 0.9, rd.y)) + uGlow * 0.012 * pow(max(dot(rd, uKeyDir), 0.0), 3.0);
+  murk *= 1.0 + above * vec3(0.7, 1.5, 1.7);
   float f = 1.0 - exp(-(a + m));
   return vec4(mix(far, murk, m / (a + m + 1e-6)), f);
 }

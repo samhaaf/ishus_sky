@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { Builder, S, rod, skin, lin } from '../render/build.js';
 import { BUBBLE, RING, SOFT, SPARK } from '../render/glow.js';
+import { U } from '../render/uniforms.js';
+import { AIR, VEIL } from '../render/glsl.js';
 import { STARS } from '../sim/layout.js';
 import { MACHINES } from '../sim/config.js';
 import { starWants } from '../sim/factory.js';
@@ -34,7 +36,7 @@ const MODELS = {
     b.add(S.ring(0.08, 6), BRASS, { at: [0, 8.2, 0], rot: [Math.PI / 2, 0, 0], scale: 0.95 }); b.add(S.ring(0.08, 6), BRASS, { at: [0, 10.4, 0], rot: [Math.PI / 2, 0, 0], scale: 0.95 });
     for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283; rod(b, [Math.cos(a) * 0.95, 8.2, Math.sin(a) * 0.95], [Math.cos(a) * 0.95, 10.4, Math.sin(a) * 0.95], 0.045, BRASS); }
     b.add(S.cone(6), 0xd9644a, { at: [0, 11.1, 0], scale: [1.35, 1.3, 1.35] }); b.add(S.ball(8), BRASS, { at: [0, 11.85, 0], scale: 0.17 });
-    b.add(S.ico(0), 0xffc878, { at: [0, 9.3, 0], scale: [0.66, 0.86, 0.66], glow: 7 });
+    b.add(S.ico(0), 0xffc878, { at: [0, 9.3, 0], scale: [0.66, 0.86, 0.66], glow: 3.6 });
   },
   deck(b) { platform(b, { top: 0xc08c56 }); for (const x of [-1, 1]) rod(b, [x * 4.1, 2.2, -4.1], [x * 4.1, 3.3, -4.1], 0.08, BRASS); },
   tap(b) {
@@ -149,7 +151,7 @@ export function createWorks(scene, sparks) {
         if (p.kind === 'lamp') {
           v.copy(p.pos); v.y += 9.3 + bob;
           const f = o.lit * (0.95 + 0.05 * Math.sin(g.t * 5 + p.id));
-          glow.add(v, 17, WARM, 0.62 * f); glow.add(v, 3.2, [1, 0.82, 0.52], 1.5 * f);
+          glow.add(v, 16, WARM, 0.40 * f); glow.add(v, 2.8, [1, 0.74, 0.42], 0.95 * f);
           if (!p.lit) glow.add(v, 1.2, [0.35, 0.45, 0.8], 0.25);
         } else if (MACHINES[p.kind]) {
           const c = GOOD_COLOR[p.makes];
@@ -167,7 +169,7 @@ export function createWorks(scene, sparks) {
         const lampY = (n) => (n.kind === 'lamp' ? 9.3 : 0);
         v.copy(l.a.pos); v.y += lampY(l.a); w.copy(l.b.pos); w.y += lampY(l.b);
         const grow = Math.min(1, (g.t - l.born) / 0.7);
-        beams.add(v, w, 1.5, [1.0, 0.66, 0.34], 0.95, grow, 0);
+        beams.add(v, w, 1.4, [1.0, 0.60, 0.28], 0.8, grow, 0);
       }
 
       let n = 0;
@@ -210,15 +212,23 @@ export function createWorks(scene, sparks) {
 }
 
 // The ghost of what you are about to build.
-export function createGhost(scene) {
-  const mats = {}, group = new THREE.Group(); scene.add(group);
-  const mk = (k) => (mats[k] ||= (() => { const m = new THREE.Mesh(model(k), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.42, depthWrite: false })); group.add(m); return m; })());
+export function createGhost(glowScene) {
+  const mats = {}, group = new THREE.Group(); glowScene.add(group);
+  const mk = (k) => (mats[k] ||= (() => {
+    const mat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, uniforms: { ...U, uCol: { value: new THREE.Color() } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: 'out vec3 vW, vN; out float vZ; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vec4 v = viewMatrix * w; vZ = -v.z; gl_Position = projectionMatrix * v; }',
+      fragmentShader: `precision highp float; in vec3 vW, vN; in float vZ; layout(location = 0) out vec4 o; uniform vec3 uCol; ${AIR}${VEIL}
+        void main() { vec3 d = normalize(vW - uCam); float rim = pow(1.0 - abs(dot(d, normalize(vN))), 2.0); float scan = 0.8 + 0.2 * sin(vW.y * 5.0 - uTime * 5.0); o = vec4(uCol * (0.16 + rim * 0.5 + 0.10 * max(vN.y, 0.0)) * scan * veil(vW, vZ, 0.3), 1.0); }`,
+    });
+    const m = new THREE.Mesh(model(k), mat); m.frustumCulled = false; group.add(m); return m;
+  })());
   return {
     update(plan, glow, beams, t) {
       for (const k in mats) mats[k].visible = false;
       if (!plan) return;
       const m = mk(plan.kind), good = plan.ok && (plan.kind !== 'lamp' || plan.linked), c = !plan.ok ? [1, 0.3, 0.3] : good ? [0.45, 1, 0.7] : [1, 0.75, 0.35];
-      m.visible = true; m.position.copy(plan.pos); m.material.color.setRGB(...c.map((x) => x * 0.8)); m.material.opacity = 0.36 + 0.08 * Math.sin(t * 4);
+      m.visible = true; m.position.copy(plan.pos); m.material.uniforms.uCol.value.setRGB(...c);
       const a = plan.pos.clone(); if (plan.kind === 'lamp') a.y += 9.3;
       const to = (n, col) => { const b = n.pos.clone(); if (n.kind === 'lamp') b.y += 9.3; beams.add(b, a, 0.9, col, 0.8, 1, 0); };
       if (plan.link && (plan.kind !== 'lamp' || plan.linked || plan.gap < 420)) to(plan.link, plan.kind === 'lamp' && !plan.linked ? [1, 0.3, 0.25] : [0.45, 1, 0.7]);

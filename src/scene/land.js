@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Builder, S, skin, rod, lin } from '../render/build.js';
 import { SOFT } from '../render/glow.js';
-import { GUSTS, ISLANDS, SEAMS, RELICS, WRECK, groundHeight, isleEdge, isleSurface, rng } from '../sim/layout.js';
+import { GUSTS, ISLANDS, SEAMS, RELICS, START, WRECK, groundHeight, isleEdge, isleSurface, rng } from '../sim/layout.js';
 
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), Math.max(0, Math.min(1, t)));
 
@@ -17,7 +17,7 @@ export function createGround(scene) {
   for (let i = 0; i < q.count; i += 3) {
     const y = (q.getY(i) + q.getY(i + 1) + q.getY(i + 2)) / 3, x = q.getX(i), z = q.getZ(i);
     const patch = Math.sin(x * 0.013 + 2) * Math.cos(z * 0.011) * 0.5 + 0.5;
-    c.set(0x3b4a4a).lerp(new THREE.Color(0x6f6a57), patch * 0.75).lerp(new THREE.Color(0x2a3040), 1 - n.getY(i) * 0.98).lerp(new THREE.Color(0x8a7f6a), Math.max(0, (y + 50) / 60) * 0.5);
+    c.set(0x2c5250).lerp(new THREE.Color(0x6c6a60), patch * 0.7).lerp(new THREE.Color(0x3f3a63), Math.max(0, Math.sin(x * 0.0071 - z * 0.0093 + 1)) * 0.45).lerp(new THREE.Color(0x2a3040), 1 - n.getY(i) * 0.98).lerp(new THREE.Color(0x8a7f6a), Math.max(0, (y + 50) / 60) * 0.5);
     for (let k = 0; k < 3; k++) { col.push(c.r, c.g, c.b); fx.push(0, 0); }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -42,7 +42,7 @@ export function createGround(scene) {
     P.y = groundHeight(P.x, P.z);
   };
   scatter(new Builder().add(S.ico(0), 0x565a58, { scale: [1, 0.8, 1], jag: 3 }).geometry(), skin({ rough: 1 }), 420, (i, P, E, s) => {
-    spot(P); const k = 0.5 + Math.pow(r(), 3) * 9; s.set(k, k * (0.6 + r() * 0.8), k); E.set(r(), r() * 6, r()); P.y -= k * 0.25;
+    let k = 0; do { spot(P); k = 0.5 + Math.pow(r(), 3) * 9; } while (Math.min(Math.hypot(P.x - START.x, P.z - START.z), Math.hypot(P.x - WRECK.x - 6, P.z - WRECK.z)) < 11 + k * 2.2); s.set(k, k * (0.6 + r() * 0.8), k); E.set(r(), r() * 6, r()); P.y -= k * 0.25;
   });
   // Stone fingers reaching for the clouds.
   const spire = new Builder();
@@ -56,7 +56,7 @@ export function createGround(scene) {
     const b = new Builder();
     [[0, 0, 2.6, 0], [0.5, 0.25, 1.9, 0.18], [-0.4, 0.35, 1.5, -0.2]].forEach(([x, z, h, t]) => {
       b.add(S.cyl(4, 0.5), 0x2f5a52, { at: [x + t * h * 0.5, h / 2, z], scale: [0.045, h, 0.045], rot: [0, 0, -t], sway: (v) => Math.pow(v.y / 2.6, 2) * 0.5 });
-      b.add(S.oct(), tip, { at: [x + t * h, h + 0.12, z], scale: [0.15, 0.3, 0.15], glow: 3.2, sway: 0.5 });
+      b.add(S.oct(), tip, { at: [x + t * h, h + 0.12, z], scale: [0.13, 0.27, 0.13], glow: 1.9, sway: 0.5 });
     });
     return b.geometry();
   };
@@ -67,6 +67,24 @@ export function createGround(scene) {
     P.set(c0.x + (r() - 0.5) * 11, 0, c0.z + (r() - 0.5) * 11); P.y = groundHeight(P.x, P.z) - 0.05;
     const k = 0.6 + r() * 1.1; s.set(k, k * (0.8 + r() * 0.6), k); E.set(0, r() * 6, 0);
   }));
+
+  // Parasol trees: soft lit caps on tall stems, thick around where you wake.
+  const parasol = (cap, under) => {
+    const b = new Builder(), sw = (v) => Math.pow(Math.max(0, v.y) / 7, 2) * 0.5;
+    b.add(S.cyl(6, 0.45), 0x3a4a5e, { at: [0, 3.2, 0], scale: [0.36, 6.6, 0.36], sway: sw });
+    b.add(new THREE.SphereGeometry(1, 11, 4, 0, 6.283, 0, 1.32), cap, { at: [0, 5.6, 0], scale: [3.1, 1.75, 3.1], glow: 0.22, sway: sw });
+    b.add(S.cone(11), under, { at: [0, 5.75, 0], scale: [2.9, 0.75, 2.9], glow: 0.95, sway: sw });
+    for (let i = 0; i < 7; i++) { const a = i * 0.9; b.add(S.oct(), 0xfff2d0, { at: [Math.cos(a) * (1.1 + (i % 3) * 0.6), 7.15 - (i % 3) * 0.32, Math.sin(a) * (1.1 + (i % 3) * 0.6)], scale: [0.22, 0.12, 0.22], glow: 1.2, sway: sw }); }
+    for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283; b.add(S.oct(), under, { at: [Math.cos(a) * 2.7, 4.85 - (i % 3) * 0.3, Math.sin(a) * 2.7], scale: [0.05, 0.5 + (i % 3) * 0.25, 0.05], glow: 1.8, sway: 0.6 }); }
+    return b.geometry();
+  };
+  [[0x6a4f9c, 0xff8fd0], [0x2f7c8c, 0x7dffe0], [0xb0563f, 0xffc27a]].forEach(([a, b], q) => scatter(parasol(a, b), skin({ sway: 'leaf', double: true }), 85, (i, P, E, s) => {
+    do { if (i < 26) { const t = r() * 6.283, d = 15 + r() * 75; P.set(WRECK.x + Math.cos(t) * d, 0, WRECK.z + Math.sin(t) * d); } else spot(P, 900); } while (Math.min(Math.hypot(P.x - START.x, P.z - START.z), Math.hypot(P.x - WRECK.x - 8, P.z - WRECK.z)) < 13);
+    P.y = groundHeight(P.x, P.z) - 0.2; const k = 0.35 + Math.pow(r(), 1.6) * 1.75; s.set(k, k * (0.85 + r() * 0.5), k); E.set((r() - 0.5) * 0.2, r() * 6, (r() - 0.5) * 0.2);
+  }));
+  // Low tufts, so the ground is not bare underfoot.
+  const tuft = new Builder(); for (let i = 0; i < 6; i++) { const a = i * 1.05; tuft.add(S.cone(3), i % 2 ? 0x3f8478 : 0x5b9c86, { at: [Math.cos(a) * 0.16, 0.3, Math.sin(a) * 0.16], scale: [0.07, 0.7 + (i % 3) * 0.22, 0.07], rot: [Math.sin(a) * 0.45, 0, -Math.cos(a) * 0.45], sway: (v) => v.y * 0.25 }); }
+  scatter(tuft.geometry(), skin({ sway: 'leaf' }), 1500, (i, P, E, s) => { const t = r() * 6.283, d = Math.pow(r(), 0.7) * 120; P.set(WRECK.x + Math.cos(t) * d, 0, WRECK.z + Math.sin(t) * d); P.y = groundHeight(P.x, P.z) - 0.06; const k = 0.7 + r() * 1.3; s.set(k, k, k); E.set(0, r() * 6, 0); });
 
   // Seams: green ones hold glow sand, amber ones hold scrap.
   const seams = SEAMS.map((m, i) => {

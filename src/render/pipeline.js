@@ -51,10 +51,17 @@ vec3 aurora(vec3 d) {
 }
 void main() {
   float z = texture(tDepth, vUv).x;
+  // How much of this pixel something solid covers. Edges are shared with the sky.
+  vec4 solid = texture(tScene, vUv);
+  float cov = clamp(solid.a, 0.0, 1.0);
+  if (cov > 0.004 && z >= 1.0) {
+    vec2 px = 1.0 / vec2(textureSize(tDepth, 0));
+    z = min(min(texture(tDepth, vUv + vec2(px.x, 0)).x, texture(tDepth, vUv - vec2(px.x, 0)).x), min(texture(tDepth, vUv + vec2(0, px.y)).x, texture(tDepth, vUv - vec2(0, px.y)).x));
+  }
   vec4 w = uInvVP * vec4(vec3(vUv, z) * 2.0 - 1.0, 1.0);
   vec3 p = w.xyz / w.w, rd = normalize(p - uCam);
-  vec3 c;
-  if (z >= 1.0) {
+  vec3 c = vec3(0.0);
+  if (cov < 0.996) {
     c = skyBase(rd);
     float clear = smoothstep(-0.02, 0.22, rd.y);
     c += starField(rd) * uStars * clear;
@@ -64,10 +71,10 @@ void main() {
     vec4 h = haze(uCam, rd, 4200.0);
     float murk = 1.0 - exp(-max(0.0, -log(max(1.0 - h.a, 1e-6)) - 4200.0 * 0.00036));
     c = mix(c, h.rgb, murk);
-  } else {
-    float d = distance(p, uCam);
-    vec4 h = haze(uCam, rd, d);
-    c = mix(texture(tScene, vUv).rgb, h.rgb, h.a);
+  }
+  if (cov > 0.004) {
+    vec4 h = haze(uCam, rd, distance(p, uCam));
+    c = mix(c, mix(solid.rgb / cov, h.rgb, h.a), cov);
   }
   vec4 cl = texture(tCloud, vUv);
   c = c * cl.a + cl.rgb;
@@ -124,8 +131,8 @@ void main() {
   vec3 c = texture(tSrc, vUv).rgb;
   if (uSpeed > 0.01) {
     // A little pull at the edges when you are really moving.
-    vec3 s = c; for (int i = 1; i < 5; i++) s += texture(tSrc, vUv - q * r * uSpeed * 0.11 * float(i)).rgb;
-    c = mix(c, s / 5.0, smoothstep(0.02, 0.25, r));
+    vec3 s = c; float j = h(gl_FragCoord.xy); for (int i = 0; i < 9; i++) s += texture(tSrc, vUv - q * r * uSpeed * 0.036 * (float(i) + j)).rgb;
+    c = mix(c, s / 10.0, smoothstep(0.03, 0.28, r));
   }
   c += texture(tBloom, vUv).rgb * 0.5 + texture(tRays, vUv).rgb;
   c = aces(c * uExposure);
@@ -243,7 +250,7 @@ export function createPipeline(renderer) {
       v3.copy(U.uSun.value).multiplyScalar(1000).add(U.uCam.value).project(camera);
       const facing = camera.getWorldDirection(new THREE.Vector3()).dot(U.uSun.value);
       const near = Math.max(0, 1 - Math.max(0, Math.hypot(v3.x, v3.y) - 0.7) / 1.1);
-      mRays.uniforms.uPower.value = facing > 0 ? near * 0.30 * Math.max(0, U.uSun.value.y * 6 + 0.55) : 0;
+      mRays.uniforms.uPower.value = facing > 0 ? near * 0.15 * Math.min(1, Math.max(0, U.uSun.value.y * 4 + 0.5)) : 0;
       mRays.uniforms.uSunUv.value.set(v3.x * 0.5 + 0.5, v3.y * 0.5 + 0.5);
       mRays.uniforms.tSrc.value = mips[1].texture;
       pass(mRays, rays);

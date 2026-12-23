@@ -116,7 +116,7 @@ function basket() {
   b.add(S.ring(0.16, 16), 0xf1c56a, { at: [0, 3.32, 0], rot: [Math.PI / 2, 0, 0], scale: 0.33 });
   // A tank in the corner, and a small lantern hung where you can see it.
   b.add(S.cyl(10), 0x5f9fc0, { at: [1.28, -0.36, 1.28], scale: [0.25, 1.05, 0.25], smooth: true }); b.add(S.ball(10), 0x74b6d8, { at: [1.28, 0.17, 1.28], scale: [0.25, 0.16, 0.25], smooth: true });
-  rod(b, [-1.6, 0.9, -1.6], [-1.2, 1.05, -1.2], 0.02, 0xd8a24a); b.add(S.oct(), 0xffcf7a, { at: [-1.2, 0.84, -1.2], scale: [0.1, 0.16, 0.1], glow: 4 });
+  rod(b, [-0.98, 3.0, -0.98], [-0.98, 2.72, -0.98], 0.012, 0xd8a24a); b.add(S.oct(), 0xffcf7a, { at: [-0.98, 2.56, -0.98], scale: [0.08, 0.14, 0.08], glow: 1.8 });
   const m = b.mesh({ rough: 0.85, double: true }); m.castShadow = false; return m;
 }
 
@@ -126,17 +126,19 @@ export function createBalloon(scene) {
   scene.add(group);
   const fire = new THREE.PointLight(0xffa050, 0, 26, 1.6); fire.position.set(0, 3.6, 0); group.add(fire);
   const lean = new THREE.Vector3(), v = new THREE.Vector3(), woke = [0, 0, 0, 0, 0];
-  let burn = 0, tilt = 1;
+  let burn = 0, tilt = 1, spin = 0;
   return {
     group, get burn() { return burn; },
-    update(g, dt, glow) {
+    update(g, dt, glow, yaw = 0) {
       const b = g.balloon, on = g.burning && g.mode === 'balloon';
       burn += ((on ? 1 : 0) - burn) * (1 - Math.exp(-(on ? 14 : 5) * dt));
       group.position.copy(b.pos);
       if (b.fixed) group.position.y += Math.sin(g.t * 0.8) * 0.12;
       lean.lerp(v.set(-b.vel.x * 0.05, 0, -b.vel.z * 0.05).clampLength(0, 2.4), 1 - Math.exp(-1.6 * dt));
       tilt += ((b.fixed ? 0 : 1) - tilt) * (1 - Math.exp(-1.5 * dt));
-      group.rotation.set(lean.z * 0.022 + tilt * 0.12, 0, -lean.x * 0.022 - tilt * 0.34);
+      // The basket turns, lazily, to put a clear side in front of you.
+      if (g.mode === 'balloon') { const q = Math.PI / 2, to = yaw + Math.round((spin - yaw) / q) * q; spin += (to - spin) * (1 - Math.exp(-1.1 * dt)); }
+      group.rotation.set(lean.z * 0.022 + tilt * 0.12, spin, -lean.x * 0.022 - tilt * 0.34, 'XZY');
       env.u.uLean.value.copy(lean);
       env.u.uPuff.value = b.puff;
       const puffing = b.fixed && b.puff < 1 ? 0.9 : 0;
@@ -153,7 +155,7 @@ export function createBalloon(scene) {
           group.localToWorld(v.set(0, 4.3 + k * 0.5, 0)); glow.add(v, 1.5 * k * f + 0.2, [2.6, 1.1, 0.26], k * 1.25, FLAME);
           group.localToWorld(v.set(0, 3.9, 0)); glow.add(v, 0.8 * k * f + 0.1, [2.4, 1.9, 1.1], k * 1.6, FLAME);
         }
-        group.localToWorld(v.set(-1.2, 0.84, -1.2)); glow.add(v, 0.8, [1, 0.66, 0.3], 0.4);
+        group.localToWorld(v.set(-0.98, 2.56, -0.98)); glow.add(v, 0.5, [1, 0.66, 0.3], 0.28);
       }
     },
   };

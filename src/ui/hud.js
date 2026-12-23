@@ -26,7 +26,7 @@ export function createHud(icons) {
 
   const v = new Vector3(), w = new Vector3();
   let toastT = 0, cardT = 0, objective = '', flash = 0; const queue = [];
-  const place = (e, p, camera) => { v.copy(p).project(camera); const back = v.z > 1; let x = v.x, y = v.y; if (back) { x = -x; y = -y; } const edge = back || Math.abs(x) > 0.9 || Math.abs(y) > 0.8; if (edge) { const k = Math.max(Math.abs(x) / 0.9, Math.abs(y) / 0.8, 0.001); x /= k; y /= k; } e.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - y) / 2 * innerHeight).toFixed(1)}px)`; return edge; };
+  const place = (e, p, camera) => { v.copy(p).project(camera); const back = v.z > 1; let x = v.x, y = v.y; if (back) { x = -x; y = -y; } const edge = back || Math.abs(x) > 0.9 || y > 0.74 || y < -0.52; if (edge) { const k = Math.max(Math.abs(x) / 0.9, y > 0 ? y / 0.74 : -y / 0.52, 0.001); x /= k; y /= k; } e.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - y) / 2 * innerHeight).toFixed(1)}px)`; return edge; };
 
   const hud = {
     toast(m, long = false) { text('toast', m); el.toast.classList.add('on'); toastT = long ? 6 : 3.2; },

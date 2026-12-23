@@ -50,8 +50,8 @@ export function createCreatures(scene) {
         m.position.copy(c.pos); m.position.y += Math.sin(g.t * 0.8 + c.seed) * 0.9;
         const flat = Math.hypot(c.vel.x, c.vel.z);
         m.rotation.set(c.kind === 'ray' ? -Math.atan2(c.vel.y, flat + 2) : Math.min(0.5, flat * 0.03), c.yaw, c.kind === 'ray' ? -(c.turn || 0) * 0.6 : 0, 'YXZ');
-        m.material.userData.u.uLit.value = 1 + (c.friend ? 1.2 : 0) + c.bond * 1.5;
-        glow.add(m.position, 11 * m.scale.x + 3, m.userData.color, (c.friend ? 0.3 : 0.15) + c.bond * 0.25);
+        m.material.userData.u.uLit.value = 1 + (c.friend ? 0.25 : 0) + c.bond * 0.45;
+        glow.add(m.position, 11 * m.scale.x + 3, m.userData.color, (c.friend ? 0.16 : 0.13) + c.bond * 0.10);
         if (!c.friend && c.bond > 0.03) glow.add(v.copy(m.position).setY(m.position.y + 7), 1.1 + c.bond * 1.8, [1, 0.55, 0.7], 0.5 + c.bond, SPARK);
       }
     },
@@ -78,9 +78,9 @@ export function createEels(scene) {
         if (e.vel.lengthSq() > 0.1) o.head.lookAt(v.copy(o.head.position).add(e.vel));
         let prev = o.head.position;
         o.trail.forEach((p, k) => {
-          const gap = k ? 2.75 : 4; v.copy(p).sub(prev); const d = v.length() || 1; if (d > gap) p.copy(prev).addScaledVector(v, gap / d);
+          const gap = k ? 2.3 : 3.6; v.copy(p).sub(prev); const d = v.length() || 1; if (d > gap) p.copy(prev).addScaledVector(v, gap / d);
           const s = 2.05 * Math.sin(Math.min(1, (k + 3) / 8) * 1.57) * (1 - Math.pow(k / N, 2.2) * 0.86), wig = Math.sin(g.t * 2.6 - k * 0.42) * 0.5;
-          Q.setFromUnitVectors(v.set(0, 0, 1), one.copy(prev).sub(p).normalize()); one.set(s, s, 1.7);
+          Q.setFromUnitVectors(v.set(0, 0, 1), one.copy(prev).sub(p).normalize()); one.set(s * 1.12, s * 1.06, 1.95);
           v.copy(p); v.x += wig * Math.cos(k * 0.2); v.y += wig * 0.5; M.compose(v, Q, one); o.body.setMatrixAt(k, M);
           if (k % 4 === 0) glow.add(v, 5, [C.r, C.g, C.b], 0.10 + o.soft * 0.2);
           prev = p;
@@ -124,7 +124,7 @@ export function createWhale(scene) {
 
 // Tiny bright fish that turn together.
 export function createFish(scene) {
-  const N = 130, b = new Builder().add(S.tet(), 0xffffff, { scale: [0.4, 0.75, 1.2], glow: 0.9 }).geometry();
+  const N = 210, b = new Builder().add(S.oct(), 0xffffff, { scale: [0.12, 0.34, 0.8], glow: 0.7 }).add(S.cone(3), 0xffffff, { at: [0, 0, -1.0], rot: [Math.PI / 2, 0, 0], scale: [0.06, 0.6, 0.34], glow: 0.5 }).geometry();
   const m = new THREE.InstancedMesh(b, skin(), N), M = new THREE.Matrix4(), d = new THREE.Object3D(), a = new THREE.Vector3(), c = new THREE.Color();
   for (let i = 0; i < N; i++) m.setColorAt(i, c.setHSL([0.5, 0.95, 0.11][i % 3], 0.8, 0.68)); m.frustumCulled = false; scene.add(m);
   const mids = [[60, 268, -90], [320, 330, -220], [-200, 330, 120]];
