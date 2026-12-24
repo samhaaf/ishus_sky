@@ -1,7 +1,7 @@
 // Ishu's Sky: puts the game, the picture and the sound together.
 import * as THREE from 'three';
-import { createGame, step, build, unbuild, planPiece, trackAnother, snapshot, stormAlive, gapToLight, unlocked } from './sim/game.js';
-import { PIECE_KEYS, MACHINES, STORM, FOOT } from './sim/config.js';
+import { createGame, step, build, unbuild, planPiece, spotAt, trackAnother, snapshot, stormAlive, unlocked } from './sim/game.js';
+import { PIECE_KEYS, MACHINES, FRIEND } from './sim/config.js';
 import { GUSTS, HEARTH, STARS, STORM_POS, groundHeight } from './sim/layout.js';
 import { U, MAX_LIGHTS, setAir } from './render/uniforms.js';
 import { createPipeline } from './render/pipeline.js';
@@ -62,7 +62,7 @@ let old = load(); if (old?.v !== 2) old = null;
 let g = createGame(old);
 
 const DAWN = [0, 0.17, 0.35, 0.53, 0.72, 1];
-const ui = { playing: false, building: false, piece: 'lamp', plan: null, dawn: DAWN[g.lit], cinema: null, looking: null, reachOut: 26 };
+const ui = { playing: false, building: false, piece: 'lamp', plan: null, dawn: DAWN[g.lit], cinema: null, looking: null, takes: null, reachOut: 26 };
 let saveT = 0, flash = 0, stormK = stormAlive(g) ? 1 : 0, flashPos = new THREE.Vector3(), fade = 0;
 const jobs = [];                       // small things to do a moment from now
 const later = (t, f) => jobs.push({ t, f });
@@ -89,28 +89,41 @@ dayBox.querySelector('button').onclick = () => { dayBox.className = ''; ui.cinem
 addEventListener('beforeunload', () => { if (ui.playing) save(); });
 
 // ------------------------------------------------------------- aiming
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _aim = new THREE.Vector3(), _hit = new THREE.Vector3();
+// Always from the eye through the ring in the middle, whichever view you are in.
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _aim = new THREE.Vector3(), _hit = new THREE.Vector3(), _right = new THREE.Vector3();
 function aim(kind) {
-  const from = camera.position, d = cam.look, out = { at: _aim, ground: null };
-  if (cam.outside) from.copy(g.pos);
-  if (kind === 'lamp') { _aim.copy(from).addScaledVector(d, ui.reachOut); _aim.y -= 5; return out; }
+  const from = camera.position, d = cam.look, far = cam.far, out = { at: _aim, ground: null, spot: null };
+  _aim.copy(from).addScaledVector(d, far + ui.reachOut);
+  if (kind === 'lamp') { _aim.y -= 5; return out; }
   if (kind === 'digger') {
-    for (let t = 2; t < 420; t += 3) { _hit.copy(from).addScaledVector(d, t); if (_hit.y < groundHeight(_hit.x, _hit.z)) { out.ground = _hit; break; } }
+    for (let t = 2; t < 420 + far; t += 3) { _hit.copy(from).addScaledVector(d, t); if (_hit.y < groundHeight(_hit.x, _hit.z)) { out.ground = _hit; break; } }
     if (!out.ground) _aim.copy(from).addScaledVector(d, 9999); return out;
   }
-  // Slide along the line of sight to whichever anchor it passes closest to.
+  if (kind !== 'tap') { out.spot = spotAt(g, from, d); return out; }
+  // Slide along the line of sight to whichever gust it passes closest to.
   let best = Infinity, bt = 20;
-  for (let t = 5; t < 170; t += 2) {
+  for (let t = 5; t < 170 + far; t += 2) {
     _v.copy(from).addScaledVector(d, t);
-    if (kind === 'tap') { for (const u of GUSTS) { const q = Math.hypot(u.x - _v.x, u.z - _v.z); if (_v.y < u.top && q < best) { best = q; bt = t; } } }
-    else for (const n of g.nodes) if (n.kind === 'lamp') { const q = _v.distanceTo(n.pos); if (q < best) { best = q; bt = t; } }
+    for (const u of GUSTS) { const q = Math.hypot(u.x - _v.x, u.z - _v.z); if (_v.y < u.top && q < best) { best = q; bt = t; } }
   }
-  _aim.copy(from).addScaledVector(d, Math.max(6, bt - (kind === 'tap' ? 0 : 2)));
+  _aim.copy(from).addScaledVector(d, Math.max(6, bt));
   return out;
+}
+// The thing of yours in the ring, which X would take back.
+function pointedAt() {
+  let best = Infinity, pick = null;
+  const look = (p, up) => {
+    if (p.pos.distanceTo(g.pos) > 90) return;
+    _v.copy(p.pos).sub(camera.position); _v.y += up; const t = _v.dot(cam.look); if (t < 2) return;
+    const off = Math.sqrt(Math.max(0, _v.lengthSq() - t * t)), score = off + t * 0.02; if (off < 8 + t * 0.04 && score < best) { best = score; pick = p; }
+  };
+  for (const p of g.pieces) look(p, p.kind === 'tap' ? 0 : 3);
+  for (const n of g.nodes) if (n.kind === 'lamp' && !g.pieces.some((p) => p.node === n.id && p.cell)) look(n, 4);
+  return pick;
 }
 function lookingAt() {
   let best = 0.955, pick = null;
-  for (const p of g.pieces) { if (!MACHINES[p.kind]) continue; _v.copy(p.pos).sub(camera.position); _v.y += 3; const d = _v.length(); if (d > 75) continue; const k = _v.dot(cam.look) / d + 3 / d * 0.05; if (k > best) { best = k; pick = p; } }
+  for (const p of g.pieces) { if (!MACHINES[p.kind]) continue; _v.copy(p.pos).sub(camera.position); _v.y += 3; const d = _v.length(); if (d > 75 + cam.far) continue; const k = _v.dot(cam.look) / d + 3 / d * 0.05; if (k > best) { best = k; pick = p; } }
   return pick;
 }
 
@@ -128,7 +141,7 @@ function boom(pos, color) {
 const shown = {};
 const once = (k, f) => { if (!shown[k]) { shown[k] = true; f(); } };
 const ON = {
-  scrap: (e) => { sparks.puff(e.pos, { n: 7, speed: 5, size: 0.5, life: 0.5, color: [1, 0.75, 0.35] }); if (e.full) once('full', () => hud.toast('Your hands are full. Time to build something')); },
+  scrap: (e) => { sparks.puff(e.pos, { n: 7, speed: 5, size: 0.5, life: 0.5, color: [1, 0.75, 0.35] }); if (e.full) once('full', () => hud.toast(g.tally.friends ? 'Everyone is carrying all they can. Time to build something' : 'Your hands are full. Build something, or make a friend to carry more', true)); },
   built: (e) => { sparks.puff(e.made.pos, { n: 34, speed: 13, size: 0.9, life: 0.9, color: [1, 0.86, 0.6] }); if (e.dark) hud.toast('This lamp is dark. Join it to the light with another one'); save(); },
   nope: (e) => hud.toast(e.why),
   lit: (e) => { _v.copy(e.node.pos); _v.y += 9; sparks.puff(_v, { n: 40, speed: 16, size: 1, life: 1.3, color: [1, 0.7, 0.35] }); },
@@ -159,7 +172,7 @@ const ON = {
   eel: () => { cam.shake = 0.5; hud.toast('Something is coming. It hates the light: get to a lamp'); }, bite: () => { cam.shake = 1.6; hud.hurt(); hud.toast('The Gloomeel took some helium and scrap'); },
   empty: () => hud.toast(g.mode === 'balloon' ? 'Out of helium. You will sink until you find a gust or a lamp' : 'Your pack is empty. Press R to call the balloon'),
   low: () => hud.toast('Helium is running low'), river: () => once('river', () => hud.toast('A wind river. Let go and it will carry you')),
-  friend: (e) => { sparks.puff(e.creature.pos, { n: 30, speed: 10, size: 1, life: 1.4, color: [1, 0.55, 0.7], kind: SPARK }); hud.toast(e.creature.kind === 'ray' ? 'A new friend! Rays make you quicker' : 'A new friend! It will help you catch scrap'); },
+  friend: (e) => { sparks.puff(e.creature.pos, { n: 30, speed: 10, size: 1, life: 1.4, color: [1, 0.55, 0.7], kind: SPARK }); hud.toast(`A new friend! It will carry ${FRIEND.cargo} scrap for you, and ${e.creature.kind === 'ray' ? 'make you quicker' : 'help you catch more'}`, true); },
   relic: (e) => { sparks.puff(e.relic.pos, { n: 60, speed: 14, size: 1, life: 1.4, color: [1, 0.8, 0.4], kind: SPARK }); hud.card('Something an earlier traveller left', e.relic.name, e.relic.text); save(); },
   patched: () => { hud.toast('Up she goes'); save(); }, board: () => { ui.building = false; }, leave: () => { ui.building = false; once('leave', () => hud.toast('Hold Space to float on your pack. Press R and the balloon will come to you', true)); }, call: () => hud.toast('Here it comes'),
   dash: () => sparks.puff(_v.copy(g.pos).setY(g.pos.y + 1), { n: 24, speed: 7, size: 0.8, life: 0.7, color: [0.75, 0.92, 1] }), land: (e) => { if (e.speed > 9) { cam.shake = Math.min(0.9, e.speed * 0.03); sparks.puff(g.me.pos, { n: 14, speed: 4, up: 1, size: 0.5, life: 0.7, color: [0.5, 0.48, 0.42], gain: 0.5 }); } },
@@ -172,17 +185,19 @@ function control() {
   const f = (input.held('KeyW', 'ArrowUp') ? 1 : 0) - (input.held('KeyS', 'ArrowDown') ? 1 : 0), r = (input.held('KeyD', 'ArrowRight') ? 1 : 0) - (input.held('KeyA', 'ArrowLeft') ? 1 : 0), s = Math.sin(cam.yaw), c = Math.cos(cam.yaw);
   move.x = -s * f + c * r; move.z = -c * f - s * r; move.up = input.held('Space'); move.down = input.held('ShiftLeft', 'ShiftRight');
   move.use = input.pressed('KeyE'); move.call = input.pressed('KeyR'); move.dash = input.pressed('KeyF');
+  _right.set(c, 0, -s); move.aside = cam.back > 0.3 || ui.building ? _right : null;
   if (robot) Object.assign(move, robot);
   if (input.pressed('KeyV')) cam.outside = !cam.outside;
   if (input.pressed('Tab')) { trackAnother(g); if (g.tracked >= 0) hud.toast(`${STARS[g.tracked].name}: ${STARS[g.tracked].where}`); }
   if (input.pressed('KeyB')) ui.building = !ui.building;
   PIECE_KEYS.forEach((k, i) => { if (input.pressed('Digit' + (i + 1))) { if (ui.building && ui.piece === k) ui.building = false; else { ui.building = true; ui.piece = k; } } });
+  cam.building = ui.building;
   if (ui.building) {
     if (input.wheel) { let i = PIECE_KEYS.indexOf(ui.piece); for (let n = 0; n < PIECE_KEYS.length; n++) { i = (i + Math.sign(input.wheel) + PIECE_KEYS.length) % PIECE_KEYS.length; if (unlocked(g, PIECE_KEYS[i])) break; } ui.piece = PIECE_KEYS[i]; }
-    const a = aim(ui.piece); ui.plan = planPiece(g, ui.piece, a.at, a.ground);
-    if (input.clicks || input.pressed('Enter')) build(g, ui.piece, a.at, a.ground);
-    if (input.pressed('KeyX')) unbuild(g, _v.copy(camera.position).addScaledVector(cam.look, 18));
-  } else { ui.plan = null; if (input.wheel) cam.zoom = Math.max(0.5, Math.min(2.2, cam.zoom * (1 + input.wheel * 0.08))); }
+    const a = aim(ui.piece); ui.plan = planPiece(g, ui.piece, a.at, a.ground, a.spot); ui.takes = pointedAt();
+    if (input.clicks || input.pressed('Enter')) build(g, ui.piece, a.at, a.ground, a.spot);
+    if (input.pressed('KeyX')) unbuild(g, ui.takes ? ui.takes.pos : _v.set(0, -9999, 0));
+  } else { ui.plan = ui.takes = null; if (input.wheel) cam.zoom = Math.max(0.5, Math.min(2.2, cam.zoom * (1 + input.wheel * 0.08))); }
   input.wheel = 0; input.clicks = 0;
 }
 function lights(dt) {
@@ -216,6 +231,7 @@ function tick(dt) {
     // A browser can refuse to hold the mouse. Say what to do about it.
     loose4 = input.locked || ui.cinema || robot ? 0 : loose4 + dt; if (loose4 > 1.2) { loose4 = -6; hud.toast('Click to look around with the mouse'); }
     if (ui.cinema) { move.x = move.z = 0; move.up = move.down = move.use = move.call = move.dash = false; }
+    if (!g.tally.friends && g.creatures.some((c) => c.bond > 0.06)) once('shy', () => hud.toast('Stay close and drift along with it. It may want to be your friend', true));
     const n = Math.max(1, Math.ceil(dt / 0.021));
     for (let i = 0; i < n; i++) { step(g, move, dt / n); move.use = move.call = move.dash = false; }
     if (ui.cinema) g.balloon.helium = Math.max(g.balloon.helium, 40);
@@ -225,7 +241,7 @@ function tick(dt) {
   for (let i = jobs.length - 1; i >= 0; i--) { const j = jobs[i]; if (j.bolt) { j.life -= dt; if (j.life <= 0) jobs.splice(i, 1); else { _v.copy(j.bolt); _v.y += 190; let a = _v.clone(); for (let k = 1; k <= 9; k++) { const b = new THREE.Vector3().lerpVectors(_v, j.bolt, k / 9); if (k < 9) { b.x += (Math.random() - 0.5) * 20; b.z += (Math.random() - 0.5) * 20; } beams.add(a, b, 2.6, [0.85, 0.78, 1], 5 * j.life / 0.28, 1, 1); a = b; } } continue; } j.t -= dt; if (j.t <= 0) { jobs.splice(i, 1); j.f(); } }
 
   const goal = DAWN[g.lit]; ui.dawn += Math.sign(goal - ui.dawn) * Math.min(Math.abs(goal - ui.dawn), dt * (g.won ? 0.034 : 0.045));
-  balloon.update(g, dt, glow, cam.yaw); balloon.group.updateMatrixWorld();
+  balloon.update(g, dt, glow, cam.yaw, cam.open); balloon.group.updateMatrixWorld();
   if (!teaser) cam.update(g, balloon.group, input, dt);
   else {
     const a = 2.35 + Math.sin(g.t * 0.05) * 0.22; g.balloon.pos.y = 236 + Math.sin(g.t * 0.3) * 2.5;

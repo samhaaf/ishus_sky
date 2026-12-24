@@ -5,7 +5,7 @@ export const BASE = {
   tank: 100,    // most helium the balloon holds
   pack: 40,     // most helium your own pack holds
   wings: false, dash: false, boots: false, glove: false,
-  cargo: 20,    // most scrap you can carry
+  cargo: 20,    // most scrap you can carry by yourself
   reach: 160,   // how far light jumps from one lamp to the next (metres)
   speed: 22,    // top drifting speed (m/s)
   leak: 1,      // how fast helium leaks away (multiplier)
@@ -60,7 +60,8 @@ export const SCRAP = {
 
 export const STORM = { radius: 235, every: [2.4, 4.2], warn: 1.45, hit: 17, helium: 22, scrap: 2 };
 
-export const FRIEND = { range: 28, relSpeed: 11, time: 3.2, max: 6, magnet: 6, speed: 0.05 };
+// Every friend carries some scrap for you, too.
+export const FRIEND = { range: 28, relSpeed: 11, time: 3.2, max: 6, magnet: 6, speed: 0.05, cargo: 5 };
 
 // Machines need a lit lamp this close. Light is their power and their road.
 export const POWER = 125;
@@ -89,3 +90,4 @@ export const MACHINES = {
 };
 export const DEW_TOP = 262;   // nets only catch dew below here, among the clouds
 export const CELL = { x: 8.6, y: 5, z: 8.6 };
+export const BUILD_REACH = 170;  // how far away you can add to one of your bases

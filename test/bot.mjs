@@ -81,7 +81,7 @@ export function play({ seed = 1, care = 1, order = null, limit = 5400, game = nu
     const job = nextJob(g, s, care, tries);
     const spot = job.at;
     const cost = PIECES[job.kind]?.scrap || 0;
-    const fill = Math.min(g.stats.cargo, Math.max(cost, job.haul || cost));
+    const fill = Math.min(g.cargo, Math.max(cost, job.haul || cost));
     if (mode === 'go' && g.scrap < cost) mode = 'gather';
     if (mode === 'gather' && g.scrap >= fill) mode = 'go';
     if (g.helium < 28 && mode !== 'refuel') mode = 'refuel';

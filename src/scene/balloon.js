@@ -39,7 +39,7 @@ function envelope() {
   g.setAttribute('aPar', new THREE.Float32BufferAttribute(par, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const u = { uPuff: { value: 0 }, uFire: { value: 0 }, uLean: { value: new THREE.Vector3() }, uWoke: { value: [0, 0, 0, 0, 0] }, uWokeCol: { value: STARS.map((s) => new THREE.Color(s.color)) } };
+  const u = { uPuff: { value: 0 }, uFire: { value: 0 }, uOpen: { value: 0 }, uLean: { value: new THREE.Vector3() }, uWoke: { value: [0, 0, 0, 0, 0] }, uWokeCol: { value: STARS.map((s) => new THREE.Color(s.color)) } };
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.62 });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u, { uTime: U.uTime, uRim: U.uRim, uKeyDir: U.uKeyDir, uKey: U.uKey });
@@ -54,9 +54,11 @@ function envelope() {
       vec3 heap = aFlat; heap.y += sin(uTime * 1.3 + aFlat.x * 0.7 + aFlat.z) * 0.10 * aPar.x;
       vec3 transformed = mix(heap, full, rise); vWn = normalize(mat3(modelMatrix) * normal);`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec2 vPar; varying vec3 vWn; uniform float uPuff, uFire, uTime, uWoke[5]; uniform vec3 uRim, uWokeCol[5], uKeyDir, uKey;`)
+      varying vec2 vPar; varying vec3 vWn; uniform float uPuff, uFire, uOpen, uTime, uWoke[5]; uniform vec3 uRim, uWokeCol[5], uKeyDir, uKey;`)
       .replace('#include <emissivemap_fragment>', `
       float gore = vPar.y * ${GORES}.0, gx = abs(fract(gore) - 0.5) * 2.0, gv = vPar.x, aa = fwidth(gv) * 1.2 + 1e-4;
+      // Seen from the basket, the panels draw back to their ribs and hoops.
+      if (gx < uOpen * 0.955 && min(abs(gv - 0.012), min(abs(gv - 0.415), abs(gv - 0.625))) > mix(0.5, 0.005, uOpen)) discard;
       vec3 coral = vec3(1.0, 0.175, 0.095), gold = vec3(1.0, 0.56, 0.11), cream = vec3(1.0, 0.84, 0.64), deep = vec3(0.095, 0.075, 0.27);
       vec3 cloth = mix(coral, gold, step(0.5, fract(gore * 0.5)));
       cloth = mix(cloth, cream, smoothstep(0.80, 0.84, gx));
@@ -129,7 +131,8 @@ export function createBalloon(scene) {
   let burn = 0, tilt = 1, spin = 0;
   return {
     group, get burn() { return burn; },
-    update(g, dt, glow, yaw = 0) {
+    update(g, dt, glow, yaw = 0, open = 0) {
+      env.u.uOpen.value = open;
       const b = g.balloon, on = g.burning && g.mode === 'balloon';
       burn += ((on ? 1 : 0) - burn) * (1 - Math.exp(-(on ? 14 : 5) * dt));
       group.position.copy(b.pos);

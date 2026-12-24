@@ -2,7 +2,7 @@
 // for the picture and the sound to react to. The balance bot plays this directly.
 import { Vector3 } from 'three';
 import {
-  BASE, FLIGHT, FOOT, PATCH, CALL_SPEED, EEL, GUST, NODE, RIVER, SCRAP, STORM, FRIEND, PIECES, MACHINES, POWER, DEW_TOP, CELL,
+  BASE, FLIGHT, FOOT, PATCH, CALL_SPEED, EEL, GUST, NODE, RIVER, SCRAP, STORM, FRIEND, PIECES, MACHINES, POWER, DEW_TOP, CELL, BUILD_REACH,
 } from './config.js';
 import {
   HEARTH, START, WRECK, STARS, STORM_POS, GUSTS, RIVERS, ISLANDS, RELICS, EELS, SEAMS, groundHeight, isleSurface, rng,
@@ -27,6 +27,8 @@ export function createGame(save = null, seed = 1234) {
     get helium() { return this.mode === 'balloon' ? this.balloon.helium : this.me.pack; },
     set helium(v) { if (this.mode === 'balloon') this.balloon.helium = v; else this.me.pack = v; },
     get tank() { return this.mode === 'balloon' ? this.stats.tank : this.stats.pack; },
+    // Your hands fill first, then your friends help.
+    get cargo() { return this.stats.cargo + FRIEND.cargo * friendsOf(this).length; },
     scrap: 0,
     relics: [],
     eels: [],
@@ -67,6 +69,7 @@ export function createGame(save = null, seed = 1234) {
   return g;
 }
 
+export const friendsOf = (g) => g.creatures.filter((c) => c.friend);
 export const starNode = (g, i) => g.nodes.find((n) => n.star === i);
 const emit = (g, type, data = {}) => g.events.push({ type, ...data });
 
@@ -170,8 +173,9 @@ function powerFor(g, pos) {
 }
 
 // Where a piece would go if placed at `at`, and whether that is allowed.
-// `ground` is where you are pointing on the ground, if anywhere.
-export function planPiece(g, kind, at, ground = null) {
+// `ground` is where you are pointing on the ground, and `spot` the free place on
+// one of your bases that you are pointing at (from spotAt), if there is one.
+export function planPiece(g, kind, at, ground = null, spot = null) {
   const p = PIECES[kind];
   const plan = { kind, pos: at.clone(), ok: true, why: '', node: null, cell: null, link: null, reaches: [] };
   const no = (why) => { if (plan.ok) { plan.ok = false; plan.why = why; } return plan; };
@@ -212,19 +216,11 @@ export function planPiece(g, kind, at, ground = null) {
     if (!plan.link) no(`Needs a lit lamp within ${POWER} m`);
     plan.node = plan.link;
   } else {
-    let best = 52, host = null;
-    for (const n of g.nodes) {
-      if (n.kind !== 'lamp') continue;
-      const d = n.pos.distanceTo(at);
-      if (d < best) { best = d; host = n; }
-    }
-    if (!host) return no('Build this beside one of your lamps');
-    const c = [Math.round((at.x - host.pos.x) / CELL.x), Math.round((at.y - host.pos.y) / CELL.y), Math.round((at.z - host.pos.z) / CELL.z)];
-    // Settle onto a free cell that touches the base, so pieces always join up.
-    const cell = touchingCell(g, host, c);
-    plan.node = host;
-    plan.cell = cell;
-    plan.pos.set(host.pos.x + cell[0] * CELL.x, host.pos.y + cell[1] * CELL.y, host.pos.z + cell[2] * CELL.z);
+    const s = spot || spotNear(g, at);
+    if (!s) return no('Build this beside one of your lamps');
+    plan.node = s.host;
+    plan.cell = s.cell;
+    cellPos(s.host, s.cell, plan.pos);
     if (kind === 'net' && plan.pos.y > DEW_TOP) no('Too high for dew. Use a lamp down in the clouds');
   }
   if (g.scrap < p.scrap) no(`Needs ${p.scrap} scrap`);
@@ -232,26 +228,67 @@ export function planPiece(g, kind, at, ground = null) {
   return plan;
 }
 
-const key = (c) => c.join(',');
-function touchingCell(g, host, want) {
-  const full = new Set(['0,0,0', '0,1,0', '0,2,0']);
-  for (const p of g.pieces) if (p.node === host.id && p.cell) full.add(key(p.cell));
-  let best = null, bestD = Infinity;
-  for (const k of full) {
-    const [x, y, z] = k.split(',').map(Number);
-    if (x === 0 && z === 0 && y > 0) continue; // nothing hangs off the lamp's mast
-    for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]]) {
-      const c = [x + dx, y + dy, z + dz];
-      if (full.has(key(c))) continue;
-      const d = (c[0] - want[0]) ** 2 + (c[1] - want[1]) ** 2 * 0.8 + (c[2] - want[2]) ** 2;
-      if (d < bestD) { bestD = d; best = c; }
-    }
+const key = (x, y, z) => `${x},${y},${z}`;
+const SIDES = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]];
+const cellPos = (host, c, out) => out.set(host.pos.x + c[0] * CELL.x, host.pos.y + c[1] * CELL.y, host.pos.z + c[2] * CELL.z);
+
+// The free places on a base. A piece goes beside another, or on top of a deck,
+// so everything joins up. Never underneath something: nobody could see it there.
+export function openCells(g, host) {
+  const full = new Set(), top = new Map(), from = [], others = [];
+  const fill = (x, y, z, tall) => {
+    for (let k = 0; k <= tall; k++) full.add(key(x, y + k, z));
+    const col = x + ',' + z; top.set(col, Math.max(top.get(col) ?? -Infinity, y + tall));
+    from.push([x, y, z, tall]);
+  };
+  fill(0, 0, 0, 2); // the lamp and its mast
+  for (const p of g.pieces) {
+    if (!p.cell) continue;
+    if (p.node === host.id) fill(...p.cell, MACHINES[p.kind] ? 2 : 0); else others.push(p.pos);
   }
-  return best;
+  for (const n of g.nodes) if (n !== host && n.kind === 'lamp') others.push(n.pos);
+  const out = [], seen = new Set();
+  for (const [x, y, z, tall] of from) for (const [dx, dy, dz] of SIDES) {
+    if (dy && tall) continue; // machines and lamps have no roof to build on
+    const c = [x + dx, y + dy, z + dz], k = key(...c);
+    if (seen.has(k) || full.has(k) || c[1] < (top.get(c[0] + ',' + c[2]) ?? -Infinity)) continue;
+    seen.add(k);
+    cellPos(host, c, _a);
+    if (others.some((p) => Math.abs(p.x - _a.x) < CELL.x && Math.abs(p.z - _a.z) < CELL.z && Math.abs(p.y - _a.y) < CELL.y * 2)) continue;
+    out.push(c);
+  }
+  return out;
 }
 
-export function build(g, kind, at, ground = null) {
-  const plan = planPiece(g, kind, at, ground);
+// The free place closest to a point.
+function spotNear(g, at) {
+  let best = 52, host = null;
+  for (const n of g.nodes) if (n.kind === 'lamp') { const d = n.pos.distanceTo(at); if (d < best) { best = d; host = n; } }
+  if (!host) return null;
+  let cell = null; best = Infinity;
+  for (const c of openCells(g, host)) { const d = cellPos(host, c, _a).distanceToSquared(at); if (d < best) { best = d; cell = c; } }
+  return cell && { host, cell };
+}
+
+// The free place you are pointing at, looking along `dir` from `eye`.
+export function spotAt(g, eye, dir) {
+  let best = Infinity, spot = null;
+  for (const host of g.nodes) {
+    if (host.kind !== 'lamp' || host.pos.distanceTo(g.pos) > BUILD_REACH) continue;
+    for (const cell of openCells(g, host)) {
+      cellPos(host, cell, _a).sub(eye); _a.y += 2.1; // the top of the planks
+      const t = _a.dot(dir); if (t < 3) continue;
+      const off = Math.sqrt(Math.max(0, _a.lengthSq() - t * t)); if (off > 40) continue;
+      // Near before far, and side by side before stacked up.
+      const score = off + t * 0.02 + (cell[1] > 0 ? 2.5 : 0);
+      if (score < best) { best = score; spot = { host, cell }; }
+    }
+  }
+  return spot;
+}
+
+export function build(g, kind, at, ground = null, spot = null) {
+  const plan = planPiece(g, kind, at, ground, spot);
   if (!plan.ok) { emit(g, 'nope', { why: plan.why }); return null; }
   const cost = PIECES[kind];
   g.scrap -= cost.scrap;
@@ -284,7 +321,7 @@ export function unbuild(g, at) {
   if (!pick) { emit(g, 'nope', { why: 'Nothing of yours close enough to take back' }); return; }
   if (pick.kind === 'lamp') g.nodes.splice(g.nodes.indexOf(pick), 1);
   else { g.pieces.splice(g.pieces.indexOf(pick), 1); forgetMachine(g, pick); }
-  g.scrap = Math.min(g.stats.cargo, g.scrap + PIECES[pick.kind].scrap);
+  g.scrap = Math.min(g.cargo, g.scrap + PIECES[pick.kind].scrap);
   relight(g);
   emit(g, 'unbuilt', { made: pick });
 }
@@ -292,10 +329,12 @@ export function unbuild(g, at) {
 // ---------------------------------------------------------------- one step
 
 // input: { x, z } wish direction in the world (length 0..1), up, down,
-//        look: a unit vector, and one-shot presses: use, call, dash
+//        look: a unit vector, one-shot presses: use, call, dash, and
+//        aside: which way is right, if friends should keep left, out of the view
 export function step(g, input, dt) {
   g.t += dt;
   if (input.look) g.look = input.look;
+  g.aside = input.aside || null;
   if (input.use) use(g, input);
   if (input.call) callBalloon(g);
   if (g.mode === 'balloon') fly(g, input, dt);
@@ -504,7 +543,7 @@ function edgeOfWorld(pos, vel, dt) {
 }
 
 export function speedOf(g) {
-  const rays = g.creatures.filter((c) => c.friend && c.kind === 'ray').length;
+  const rays = friendsOf(g).filter((c) => c.kind === 'ray').length;
   return g.stats.speed * (1 + rays * FRIEND.speed);
 }
 
@@ -645,20 +684,20 @@ function drinkHelium(g, dt) {
 // ---------------------------------------------------------------- scrap
 
 export function magnetOf(g) {
-  return (g.mode === 'foot' ? FOOT.magnet : SCRAP.magnet) + (g.stats.glove ? 16 : 0) + FRIEND.magnet * g.creatures.filter((c) => c.friend && c.kind === 'octopus').length;
+  return (g.mode === 'foot' ? FOOT.magnet : SCRAP.magnet) + (g.stats.glove ? 16 : 0) + FRIEND.magnet * friendsOf(g).filter((c) => c.kind === 'octopus').length;
 }
 
 function scrapStep(g, dt) {
   const { pos } = g;
   const live = new Set();
-  const magnet = magnetOf(g);
+  const magnet = magnetOf(g), cargo = g.cargo;
   for (let i = g.scraps.length - 1; i >= 0; i--) {
     const s = g.scraps[i];
     const d = s.pos.distanceTo(pos);
     // Clusters left far below are let go, so new ones turn up at your own height.
     if (d > SCRAP.forget || s.pos.y > SCRAP.top + 60 || (g.mode === 'balloon' && pos.y - s.pos.y > SCRAP.below)) { g.scraps.splice(i, 1); continue; }
-    if (d < magnet && g.scrap < g.stats.cargo) s.pulled = true;
-    if (s.pulled && g.scrap < g.stats.cargo) {
+    if (d < magnet && g.scrap < cargo) s.pulled = true;
+    if (s.pulled && g.scrap < cargo) {
       s.pull = (s.pull || 0) + dt;
       _a.copy(pos).sub(s.pos).normalize().multiplyScalar(16 + s.pull * 60).addScaledVector(g.vel, 0.9);
       s.pos.addScaledVector(_a, dt);
@@ -666,7 +705,7 @@ function scrapStep(g, dt) {
         g.scraps.splice(i, 1);
         g.scrap++;
         g.tally.scrap++;
-        emit(g, 'scrap', { pos: s.pos.clone(), full: g.scrap >= g.stats.cargo });
+        emit(g, 'scrap', { pos: s.pos.clone(), full: g.scrap >= cargo });
         continue;
       }
     } else {
@@ -710,11 +749,11 @@ function spawnScrap(g, at = null) {
 // Scrap dug up by machines goes to the Hearth, and any lit lamp hands it out.
 function collect(g, dt) {
   g.collectT = Math.max(0, (g.collectT || 0) - dt);
-  if (!g.atNode || g.store < 1 || g.scrap >= g.stats.cargo || g.collectT > 0) return;
+  if (!g.atNode || g.store < 1 || g.scrap >= g.cargo || g.collectT > 0) return;
   g.collectT = 0.16;
   g.store--;
   g.scrap++;
-  emit(g, 'scrap', { pos: g.atNode.pos.clone(), full: g.scrap >= g.stats.cargo });
+  emit(g, 'scrap', { pos: g.atNode.pos.clone(), full: g.scrap >= g.cargo });
 }
 
 // ---------------------------------------------------------------- creatures
@@ -753,7 +792,11 @@ function creatureStep(g, dt) {
       // Friends trail behind in a loose ring.
       const a = g.t * 0.25 + slot * 1.9;
       const back = 22 + (slot % 3) * 7;
-      c.aim.set(g.pos.x + Math.cos(a) * back, g.pos.y + 4 + Math.sin(a * 1.7 + slot) * 9, g.pos.z + Math.sin(a) * back);
+      let ox = Math.cos(a) * back, oz = Math.sin(a) * back;
+      // Building or looking on from outside, you need to see. They keep to your left.
+      const q = g.aside, s = q ? ox * q.x + oz * q.z + 6 : 0;
+      if (s > 0) { ox -= 2 * s * q.x; oz -= 2 * s * q.z; }
+      c.aim.set(g.pos.x + ox, g.pos.y + 4 + Math.sin(a * 1.7 + slot) * 9, g.pos.z + oz);
       slot++;
       if (d > 700) c.pos.copy(c.aim);
       top = 10 + d * 0.75 + mySpeed * 0.6;
@@ -772,7 +815,7 @@ function creatureStep(g, dt) {
         }
       }
       if (d < FRIEND.range * 2 && c.bond > 0.02 && mySpeed < 16) { c.aim.copy(g.pos); c.aim.y += 3; top = fast * 0.5; }
-      const friends = g.creatures.filter((o) => o.friend).length;
+      const friends = friendsOf(g).length;
       const near = d < FRIEND.range && c.vel.distanceTo(g.vel) < FRIEND.relSpeed && friends < FRIEND.max;
       c.bond = clamp(c.bond + (near ? dt / FRIEND.time : -dt * 0.15), 0, 1);
       if (c.bond >= 1) {

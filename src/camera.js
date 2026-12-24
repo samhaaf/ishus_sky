@@ -1,13 +1,25 @@
 // Your eyes. First person by default; V steps outside for a look at yourself.
+// While you build, neither view has the balloon in the way: in the basket you lean
+// right out over the rim, and from outside you hang just off its shoulder.
 import { MathUtils, Vector3 } from 'three';
 import { FOOT } from './sim/config.js';
+import { ISLANDS, groundHeight, isleSurface } from './sim/layout.js';
+
+const WALL = 1.72, RIM = 0.96;   // the basket: middle to wall, and rim to eye
+const { clamp, smoothstep } = MathUtils;
+const inRock = (p) => p.y < groundHeight(p.x, p.z) + 2.5 || ISLANDS.some((i) => {
+  if (Math.abs(p.x - i.pos.x) > i.size * 1.2 || Math.abs(p.z - i.pos.z) > i.size * 1.2) return false;
+  const s = isleSurface(i, p.x, p.z); return s && p.y < s.top + 2 && p.y > s.bottom - 2;
+});
 
 export function createCamera(camera) {
   const c = {
     yaw: 0.55, pitch: 0.1, outside: false, look: new Vector3(0, 0, -1),
     roll: 0, bob: 0, fov: 72, shake: 0, zoom: 1, back: 0, steer: null, orbit: null,
+    building: false, crane: 0,          // crane: how far you have moved from trailing the balloon to hanging beside it
+    far: 0, lean: 0, tuck: 1, open: 0,  // far: how much further things are from here than from the basket
   };
-  const eye = new Vector3(), v = new Vector3(), at = new Vector3(), smooth = new Vector3(), up = new Vector3();
+  const eye = new Vector3(), v = new Vector3(), at = new Vector3(), step = new Vector3(), up = new Vector3(), right = new Vector3(), off = new Vector3();
   let blend = 1, last = '';
   const from = new Vector3();
   c.turnTo = (p, time = 2.6) => { c.steer = { p: p.clone(), t: 0, time }; };
@@ -21,25 +33,36 @@ export function createCamera(camera) {
       v.copy(q.p).sub(camera.position).normalize();
       const k = 1 - Math.exp(-2.4 * dt);
       let d = (Math.atan2(-v.x, -v.z) - c.yaw) % (Math.PI * 2); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
-      c.yaw += d * k; c.pitch += (Math.asin(MathUtils.clamp(v.y, -1, 1)) - c.pitch) * k;
+      c.yaw += d * k; c.pitch += (Math.asin(clamp(v.y, -1, 1)) - c.pitch) * k;
       if (q.t > q.time) c.steer = null;
     }
-    c.pitch = MathUtils.clamp(c.pitch, -1.5, 1.5);
+    c.pitch = clamp(c.pitch, -1.5, 1.5);
     c.look.set(-Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), -Math.cos(c.yaw) * Math.cos(c.pitch));
 
     const aboard = g.mode === 'balloon', speed = g.vel.length();
-    if (aboard) { eye.set(0, 0.98, 0); balloonGroup.localToWorld(eye); }
+    if (aboard) {
+      eye.set(0, 0.98, 0); balloonGroup.localToWorld(eye);
+      // Lean over the rim to look down, and out past the cloth to look up.
+      const turn = c.yaw - balloonGroup.rotation.y, wall = WALL / Math.max(Math.abs(Math.sin(turn)), Math.abs(Math.cos(turn)));
+      const edge = MathUtils.degToRad(camera.fov / 2 + (c.building ? 9 : -3)) + Math.max(0, -c.pitch);
+      const low = clamp(wall - RIM / Math.tan(edge), 0, wall + 0.6), lean = MathUtils.lerp(low, wall - 0.25, smoothstep(c.pitch, 0.05, 0.5));
+      c.lean += (lean - c.lean) * (1 - Math.exp(-9 * dt));
+      eye.x -= Math.sin(c.yaw) * c.lean; eye.z -= Math.cos(c.yaw) * c.lean;
+    }
     else {
       eye.copy(g.me.pos); eye.y += FOOT.eye;
       const flat = Math.hypot(g.me.vel.x, g.me.vel.z);
       if (g.me.grounded) { c.bob += flat * dt * 1.05; eye.y += Math.sin(c.bob * 1.9) * 0.055 * Math.min(1, flat / 6); }
-      if (Math.abs(eye.y - smooth.y) < 1.2 && g.me.grounded) eye.y = smooth.y + (eye.y - smooth.y) * (1 - Math.exp(-16 * dt)); // steps, not jolts
-      smooth.copy(eye);
+      if (Math.abs(eye.y - step.y) < 1.2 && g.me.grounded) eye.y = step.y + (eye.y - step.y) * (1 - Math.exp(-16 * dt)); // steps, not jolts
+      step.copy(eye);
     }
     if (last && last !== g.mode) { blend = 0; from.copy(camera.position); }
     last = g.mode;
     blend = Math.min(1, blend + dt * 2.4);
     c.back += ((c.outside || c.orbit ? 1 : 0) - c.back) * (1 - Math.exp(-6 * dt));
+    c.crane += ((c.building && aboard ? 1 : 0) - c.crane) * (1 - Math.exp(-5 * dt));
+    // In the basket, looking up opens the cloth so you can see the sky through it.
+    c.open = aboard ? smoothstep(c.pitch, 0.08, 0.4) * (1 - smoothstep(c.back, 0.02, 0.2)) : 0;
 
     if (c.orbit) {
       const o = c.orbit; o.t += dt;
@@ -48,13 +71,22 @@ export function createCamera(camera) {
       camera.position.set(at.x + Math.cos(a) * r, at.y - 5 + o.t * 0.55, at.z + Math.sin(a) * r);
       camera.up.set(0, 1, 0); camera.lookAt(v.copy(at).add(up.set(0, aboard ? -8 : 0, 0)));
     } else {
-      const far = (aboard ? 44 : 8) * c.zoom * c.back;
-      at.copy(eye); if (aboard) at.y += 9 * c.back; else at.y += 0.5 * c.back;
-      camera.position.copy(at).addScaledVector(c.look, -far);
+      // Trailing behind and to the right, so you are left of the middle and the way ahead is clear.
+      const full = (aboard ? 44 : 8) * c.zoom * c.back;
+      const aside = (aboard ? 44 : 8) * c.zoom * Math.tan(MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 2) * 0.3 * Math.min(1, c.back * 2.4);
+      right.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw));
+      off.copy(right).multiplyScalar(aside).addScaledVector(c.look, -full); off.y += (aboard ? 9 : 0.5) * c.back;
+      // Hanging off its shoulder. This does not swing up and over as you look down, so the cloth stays out of it,
+      // but it does move in close behind, so that you can point at what is right under you.
+      if (c.crane > 0.001) off.lerp(v.set(Math.sin(c.yaw) * 21, 3.5, Math.cos(c.yaw) * 21).addScaledVector(right, 15 - 13 * smoothstep(-c.pitch, 0.2, 0.7)).multiplyScalar(c.back), c.crane);
+      const reach = (k) => camera.position.copy(eye).addScaledVector(off, k);
+      let tuck = 1; if (c.back > 0.05) while (tuck > 0.2 && inRock(reach(tuck))) tuck -= 0.1; // stay out of the rock
+      c.tuck += (tuck - c.tuck) * (1 - Math.exp(-(tuck < c.tuck ? 14 : 3) * dt));
+      reach(c.tuck); c.far = Math.max(0, -off.dot(c.look) * c.tuck);
       if (blend < 1) { const k = blend * blend * (3 - 2 * blend); camera.position.lerpVectors(from, camera.position, k); }
       const side = Math.cos(c.yaw) * g.vel.x - Math.sin(c.yaw) * g.vel.z;
       const want = g.me.gliding ? -side * 0.012 : -side * 0.0022;
-      c.roll += (MathUtils.clamp(want, -0.5, 0.5) - c.roll) * (1 - Math.exp(-4 * dt));
+      c.roll += (clamp(want, -0.5, 0.5) - c.roll) * (1 - Math.exp(-4 * dt));
       c.shake = Math.max(0, c.shake - dt * 1.5);
       const j = c.shake * c.shake * 0.05;
       camera.rotation.set(c.pitch + Math.sin(g.t * 61) * j, c.yaw + Math.sin(g.t * 53) * j, c.roll + Math.sin(g.t * 47) * j, 'YXZ');

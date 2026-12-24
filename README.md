@@ -54,6 +54,10 @@ lose: run out of helium and you sink until you find a gust or a lamp. Four thing
 an earlier traveller left behind are hidden on the ground and the islands, and
 each one changes how you move.
 
+Drift gently beside a sky octopus or a ray and it becomes your friend. You can
+have six. Each one carries 5 more scrap for you, octopuses help you catch it, and
+rays make you quicker.
+
 ## Controls
 
 | Action | Keys |
@@ -67,9 +71,14 @@ each one changes how you move.
 | Build | `B`, then `1`–`8` or the wheel, then click. `X` takes a piece back |
 | Dash, once you find the puff cannon | `F` or right click |
 | Point the compass at another star | `Tab` |
-| See yourself from outside | `V` |
+| See from outside, or from the basket | `V` |
 | Sound | `M` |
 | Pause | `Esc` |
+
+Building works from either view. In the basket you lean out over the rim; from
+outside, the balloon stays to your left. The piece goes where the ring points, and
+a green shape shows you the spot first. Pieces go side by side or on top of a deck,
+never underneath.
 
 ## Work on it
 

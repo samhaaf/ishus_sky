@@ -51,7 +51,7 @@ export function createHud(icons) {
       text('helium', String(Math.ceil(g.helium))); ring.style.strokeDashoffset = R * (1 - full); cls(el.gauge, 'low', full < 0.25);
       cls(el.gauge, 'fill', !!(g.inGust || g.atNode) && full < 0.995);
       text('tankname', aboard ? 'balloon' : 'pack'); ring2.style.strokeDashoffset = R2 * (1 - (aboard ? g.me.pack / g.stats.pack : g.balloon.fixed ? g.balloon.helium / g.stats.tank : 0));
-      text('scrap', String(g.scrap)); text('cargo', '/ ' + g.stats.cargo); cls(el.scrapbox, 'full', g.scrap >= g.stats.cargo);
+      text('scrap', String(g.scrap)); text('cargo', '/ ' + g.cargo); cls(el.scrapbox, 'full', g.scrap >= g.cargo);
       cls(el.store, 'on', g.store > 0); text('storen', String(Math.floor(g.store)));
       const y = Math.round(g.pos.y + 66); text('alt', y + ' m'); text('band', bandAt(g.pos.y).name);
       // compass
@@ -83,6 +83,7 @@ export function createHud(icons) {
         const p = ui.plan, pc = PIECES[ui.piece]; text('bname', pc.name); text('bdoes', pc.does + (pc.helium ? `. Also takes ${pc.helium} helium` : ''));
         let why = 'Click to build', bad = false; if (p && !p.ok) { why = p.why; bad = true; } else if (p && p.kind === 'lamp') { why = p.linked ? `In reach of the light: ${Math.round(p.gap)} of ${g.stats.reach} m. Click to build` : `Too far from the last light: ${Math.round(p.gap)} m, and light jumps ${g.stats.reach} m`; bad = !p.linked; }
         text('bwhy', why); cls(el.bwhy, 'bad', bad);
+        text('btake', ui.takes ? 'take back the ' + PIECES[ui.takes.kind].name.toLowerCase() : 'take back'); cls(el.bview, 'off', !aboard); text('bviewt', cam.outside ? 'see from the basket' : 'see from outside');
       }
       if (toastT > 0) { toastT -= dt; if (toastT <= 0) el.toast.classList.remove('on'); }
       if (cardT > 0) { cardT -= dt; if (cardT <= 0) el.card.classList.remove('on'); } else if (cardT <= -0.7 && queue.length && !ui.cinema) { const c = queue.shift(); text('ckick', c.kicker); text('ctitle', c.title); text('cbody', c.body); el.card.style.setProperty('--c', c.color || '#ffd890'); el.card.classList.add('on'); cardT = 6.5; } else cardT -= dt;

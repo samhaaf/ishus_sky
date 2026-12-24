@@ -2,9 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import { createGame, step, build, unbuild, planPiece, snapshot, usable, starNode, floorUnder, nearestOnRiver } from '../src/sim/game.js';
+import { createGame, step, build, unbuild, planPiece, openCells, spotAt, friendsOf, snapshot, usable, starNode, floorUnder, nearestOnRiver } from '../src/sim/game.js';
 import { ISLANDS, RELICS, RIVERS, STARS, GUSTS, SEAMS, groundHeight } from '../src/sim/layout.js';
-import { BASE, FOOT, PIECES } from '../src/sim/config.js';
+import { BASE, CELL, FOOT, FRIEND, MACHINES, PIECES } from '../src/sim/config.js';
 import { play } from './bot.mjs';
 
 const run = (g, input, seconds, dt = 1 / 60) => { for (let t = 0; t < seconds; t += dt) step(g, typeof input === 'function' ? input(g) : input, dt); };
@@ -166,6 +166,69 @@ test('the balloon you called stays beside you while you fall', () => {
   step(g, { ...still, call: true }, 1 / 60);
   run(g, still, 8);
   for (let i = 0; i < 20; i++) { run(g, still, 0.5); assert.equal(usable(g), 'board'); }
+});
+
+test('nothing can be built underneath something else, however you point', () => {
+  const g = flying(); g.lit = 3;
+  const lamp = lampAt(g, 105, 232, -108);
+  const eye = new Vector3(), dir = new Vector3(), kinds = ['deck', 'deck', 'deck', 'net', 'organ', 'loom', 'press'];
+  // Build a big, untidy base while looking at it from every side, below included.
+  for (let i = 0; i < 70; i++) {
+    const a = i * 2.4, up = Math.sin(i * 1.7) * 1.3;
+    eye.set(Math.cos(a) * Math.cos(up), Math.sin(up), Math.sin(a) * Math.cos(up)).multiplyScalar(45).add(lamp.pos);
+    dir.copy(lamp.pos).add(new Vector3(Math.sin(i * 5) * 16, Math.sin(i * 3) * 14, Math.cos(i * 7) * 16)).sub(eye).normalize();
+    g.balloon.pos.copy(eye); g.scrap = 20;
+    const spot = spotAt(g, eye, dir), at = eye.clone().addScaledVector(dir, 26);
+    assert.ok(spot, 'there is always somewhere to put it');
+    const made = build(g, kinds[i % kinds.length], at, null, i % 3 ? spot : null);
+    if (!made) continue;
+    for (const p of [lamp, ...g.pieces]) if (p !== made && p.pos.x === made.pos.x && p.pos.z === made.pos.z) {
+      const over = Math.round((made.pos.y - p.pos.y) / CELL.y);
+      assert.ok(over > 0, `${made.kind} went under a ${p.kind}`);
+      if (p === lamp || MACHINES[p.kind]) assert.ok(over > 2, `${made.kind} went through a ${p.kind}`);
+    }
+  }
+  assert.ok(g.pieces.length > 55, `built ${g.pieces.length}`);
+  assert.ok(g.pieces.some((p) => p.cell[1] > 0), 'decks can still go on top');
+});
+
+test('a piece goes where you point', () => {
+  const g = flying([105, 262, -70]); g.lit = 3;
+  const lamp = lampAt(g, 105, 232, -108), eye = g.pos.clone();
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const dir = new Vector3(lamp.pos.x + x * CELL.x, lamp.pos.y + 2, lamp.pos.z + z * CELL.z).sub(eye).normalize();
+    assert.deepEqual(spotAt(g, eye, dir).cell, [x, 0, z]);
+  }
+  assert.equal(spotAt(g, eye, new Vector3(0, 1, 0)), null, 'nothing up there to build on');
+});
+
+test('two bases side by side do not grow into each other', () => {
+  const g = flying(); g.lit = 3;
+  const a = lampAt(g, 100, 232, -100); run(g, still, 3); const b = lampAt(g, 141, 232, -100);
+  for (let i = 0; i < 12; i++) { g.scrap = 20; g.balloon.pos.set(120, 240, -100); build(g, 'deck', new Vector3(120, 232, -100 + (i % 2) * 3)); }
+  const all = [a, b, ...g.pieces];
+  for (const p of all) for (const q of all) if (p !== q) assert.ok(Math.abs(p.pos.x - q.pos.x) > 8 || Math.abs(p.pos.z - q.pos.z) > 8 || Math.abs(p.pos.y - q.pos.y) > 4, 'overlap');
+  assert.ok(openCells(g, a).length > 0);
+});
+
+test('friends keep out of the way when you look on from outside', () => {
+  const g = flying([0, 300, 0]);
+  for (const c of g.creatures.slice(0, 5)) { c.friend = true; c.pos.copy(g.pos).x += 25; }
+  const aside = new Vector3(1, 0, 0);
+  run(g, { ...still, aside }, 8);
+  for (let i = 0; i < 40; i++) { run(g, { ...still, aside }, 0.5); for (const c of friendsOf(g)) assert.ok(c.pos.x - g.pos.x < 4, `a friend drifted into view: ${c.pos.x - g.pos.x}`); }
+});
+
+test('every friend carries more scrap for you, and it is saved', () => {
+  const g = flying(); g.scrap = 0;
+  assert.equal(g.cargo, BASE.cargo);
+  const pals = g.creatures.slice(0, 3); for (const c of pals) c.friend = true;
+  assert.equal(friendsOf(g).length, 3); assert.equal(g.cargo, BASE.cargo + 3 * FRIEND.cargo);
+  g.store = 60; g.balloon.pos.copy(g.nodes[0].pos).y += 10;
+  run(g, still, 20);
+  assert.equal(g.scrap, g.cargo, 'filled right up');
+  const b = createGame(JSON.parse(JSON.stringify(snapshot(g))));
+  assert.equal(b.cargo, g.cargo); assert.equal(b.scrap, g.scrap);
 });
 
 test('nothing sits inside something else', () => {

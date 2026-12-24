@@ -5,7 +5,7 @@ import { RING, SOFT, SPARK } from '../render/glow.js';
 import { U } from '../render/uniforms.js';
 import { AIR, VEIL } from '../render/glsl.js';
 import { GUSTS, RIVERS, RELICS } from '../sim/layout.js';
-import { GUST, EEL } from '../sim/config.js';
+import { GUST, EEL, FRIEND } from '../sim/config.js';
 
 const TINTS = [0x9b8cff, 0xff9bd2, 0x7fe3c0, 0xffd089, 0x8fcbff];
 
@@ -35,10 +35,20 @@ function ray(color) {
   return b.geometry();
 }
 
+// The bag of scrap a friend carries once your own hands are full.
+function bag() {
+  const b = new Builder(), gold = [0xffc26b, 0xd8a24a, 0x9aa6b4];
+  for (let i = 0; i < 7; i++) { const a = i * 2.4, r = i ? 0.85 : 0; b.add(i % 2 ? S.box() : S.oct(), gold[i % 3], { at: [Math.cos(a) * r, (i % 3) * 0.55 - 0.5, Math.sin(a) * r], rot: [a, a * 2, 0], scale: 0.72, glow: 0.55 }); }
+  for (let i = 0; i < 6; i++) { const a = i / 6 * 6.283, c = Math.cos(a), s = Math.sin(a); rod(b, [0, -1.7, 0], [c * 1.7, -0.3, s * 1.7], 0.06, 0xf3e2c0); rod(b, [c * 1.7, -0.3, s * 1.7], [c * 0.9, 1.5, s * 0.9], 0.06, 0xf3e2c0); rod(b, [c * 0.9, 1.5, s * 0.9], [0, 3.4, 0], 0.05, 0xf3e2c0); }
+  b.add(S.ring(0.07, 14), 0xd9644a, { at: [0, 1.5, 0], rot: [Math.PI / 2, 0, 0], scale: 0.95 });
+  return b.geometry();
+}
+
 export function createCreatures(scene) {
-  const shown = new Map(), v = new THREE.Vector3(), geo = {};
+  const shown = new Map(), v = new THREE.Vector3(), geo = {}, sack = bag();
   return {
     update(g, dt, glow) {
+      let extra = g.scrap - g.stats.cargo;
       for (const c of g.creatures) {
         let m = shown.get(c);
         if (!m) {
@@ -51,6 +61,12 @@ export function createCreatures(scene) {
         const flat = Math.hypot(c.vel.x, c.vel.z);
         m.rotation.set(c.kind === 'ray' ? -Math.atan2(c.vel.y, flat + 2) : Math.min(0.5, flat * 0.03), c.yaw, c.kind === 'ray' ? -(c.turn || 0) * 0.6 : 0, 'YXZ');
         m.material.userData.u.uLit.value = 1 + (c.friend ? 0.25 : 0) + c.bond * 0.45;
+        if (c.friend) {
+          const load = Math.max(0, Math.min(1, extra / FRIEND.cargo)); extra -= FRIEND.cargo;
+          let s = m.userData.sack; if (!s) { s = m.userData.sack = new THREE.Mesh(sack, skin({ rough: 0.6 })); s.position.y = c.kind === 'ray' ? -4.4 : -11.5; s.scale.setScalar(0.001); m.add(s); }
+          const want = load ? (0.75 + 0.55 * load) / m.scale.x : 0.001; s.scale.setScalar(s.scale.x + (want - s.scale.x) * (1 - Math.exp(-6 * dt)));
+          s.visible = s.scale.x > 0.05; s.rotation.set(Math.sin(g.t * 1.1 + c.seed) * 0.16, 0, Math.cos(g.t * 0.9 + c.seed) * 0.16);
+        }
         glow.add(m.position, 11 * m.scale.x + 3, m.userData.color, (c.friend ? 0.16 : 0.13) + c.bond * 0.10);
         if (!c.friend && c.bond > 0.03) glow.add(v.copy(m.position).setY(m.position.y + 7), 1.1 + c.bond * 1.8, [1, 0.55, 0.7], 0.5 + c.bond, SPARK);
       }

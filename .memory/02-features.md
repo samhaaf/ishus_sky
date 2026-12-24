@@ -17,6 +17,9 @@
 - **On foot, first person.** Walk, jump, float on a helium pack, glide once you
   have wings. Your pack is the oxygen tank: the balloon refills it.
 - **In the basket.** Rise, sink, drift. Whistle (`R`) and it comes to you and stays.
+- **Nothing in your way.** The balloon must never hide what you are doing. In the
+  basket you lean over the rim to look down, and the cloth opens to its ribs when
+  you look up. From outside the balloon stays left of the middle.
 - **Relics** left by an earlier traveller: spring boots, a second tank, the puff
   cannon (dash), a magnet glove.
 
@@ -32,11 +35,14 @@
 - Makers: bubble organ, chime loom, firework press.
 - Goods ride the beams as little balloons. No belts to lay: the lamps are the belts.
 - Extra goods are set off for fun.
+- A piece goes where the ring points. Side by side or on top of a deck, never
+  underneath another piece: nobody can see it there.
 
 ## Company
 
 - Sky octopuses, rays, jellies and fish. Drift beside one for a moment and it
-  becomes a friend and helps you.
+  becomes a friend and helps you: each carries 5 more scrap in a bag you can see,
+  octopuses widen your reach for scrap, rays make you quicker. Six at most.
 - A whale. The Gloomeels, which turn gentle when their star wakes.
 
 ## Ideas for later

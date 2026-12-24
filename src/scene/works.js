@@ -211,15 +211,18 @@ export function createWorks(scene, sparks) {
   };
 }
 
-// The ghost of what you are about to build.
+// The ghost of what you are about to build. It shows through everything, and
+// stands out against bright cloud as well as dark sky.
 export function createGhost(glowScene) {
   const mats = {}, group = new THREE.Group(); glowScene.add(group);
   const mk = (k) => (mats[k] ||= (() => {
     const mat = new THREE.ShaderMaterial({
-      glslVersion: THREE.GLSL3, uniforms: { ...U, uCol: { value: new THREE.Color() } }, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+      glslVersion: THREE.GLSL3, uniforms: { ...U, uCol: { value: new THREE.Color() } }, transparent: true, depthTest: false, depthWrite: false,
       vertexShader: 'out vec3 vW, vN; out float vZ; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); vec4 v = viewMatrix * w; vZ = -v.z; gl_Position = projectionMatrix * v; }',
       fragmentShader: `precision highp float; in vec3 vW, vN; in float vZ; layout(location = 0) out vec4 o; uniform vec3 uCol; ${AIR}${VEIL}
-        void main() { vec3 d = normalize(vW - uCam); float rim = pow(1.0 - abs(dot(d, normalize(vN))), 2.0); float scan = 0.8 + 0.2 * sin(vW.y * 5.0 - uTime * 5.0); o = vec4(uCol * (0.16 + rim * 0.5 + 0.10 * max(vN.y, 0.0)) * scan * veil(vW, vZ, 0.3), 1.0); }`,
+        void main() { vec3 d = normalize(vW - uCam); float rim = pow(1.0 - abs(dot(d, normalize(vN))), 2.0); float scan = 0.9 + 0.1 * sin(vW.y * 5.0 - uTime * 5.0), top = 0.5 + 0.5 * vN.y;
+          vec3 deep = uCol * uCol * uCol;
+          o = vec4(mix(deep * (0.10 + 0.30 * top), uCol * 1.5, rim) * scan, (0.74 + 0.26 * rim) * (0.8 + 0.2 * veil(vW, vZ, 0.3))); }`,
     });
     const m = new THREE.Mesh(model(k), mat); m.frustumCulled = false; group.add(m); return m;
   })());
@@ -233,7 +236,7 @@ export function createGhost(glowScene) {
       const to = (n, col) => { const b = n.pos.clone(); if (n.kind === 'lamp') b.y += 9.3; beams.add(b, a, 0.9, col, 0.8, 1, 0); };
       if (plan.link && (plan.kind !== 'lamp' || plan.linked || plan.gap < 420)) to(plan.link, plan.kind === 'lamp' && !plan.linked ? [1, 0.3, 0.25] : [0.45, 1, 0.7]);
       for (const n of plan.reaches) to(n, [0.55, 0.85, 1]);
-      glow.add(a, 5, c, 0.8);
+      glow.add(a, 5, c, plan.kind === 'lamp' ? 0.35 : 0);
     },
   };
 }
