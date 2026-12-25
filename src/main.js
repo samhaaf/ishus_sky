@@ -17,7 +17,7 @@ import { createAudio } from './audio.js';
 import { createHud } from './ui/hud.js';
 import { makeIcons } from './ui/icons.js';
 
-const SAVE = 'ishus-sky-v1';
+const SAVE = 'ishus-sky-v1';           // keep this name, or everyone loses their sky
 const canvas = document.getElementById('view');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }); } catch (e) {
@@ -141,7 +141,7 @@ function boom(pos, color) {
 const shown = {};
 const once = (k, f) => { if (!shown[k]) { shown[k] = true; f(); } };
 const ON = {
-  scrap: (e) => { sparks.puff(e.pos, { n: 7, speed: 5, size: 0.5, life: 0.5, color: [1, 0.75, 0.35] }); if (e.full) once('full', () => hud.toast(g.tally.friends ? 'Everyone is carrying all they can. Time to build something' : 'Your hands are full. Build something, or make a friend to carry more', true)); },
+  scrap: (e) => { sparks.puff(e.pos, { n: 7, speed: 5, size: 0.5, life: 0.5, color: [1, 0.75, 0.35] }); if (e.full) once('full', () => hud.toast('Your hands are full. Time to build something')); },
   built: (e) => { sparks.puff(e.made.pos, { n: 34, speed: 13, size: 0.9, life: 0.9, color: [1, 0.86, 0.6] }); if (e.dark) hud.toast('This lamp is dark. Join it to the light with another one'); save(); },
   nope: (e) => hud.toast(e.why),
   lit: (e) => { _v.copy(e.node.pos); _v.y += 9; sparks.puff(_v, { n: 40, speed: 16, size: 1, life: 1.3, color: [1, 0.7, 0.35] }); },
@@ -231,7 +231,6 @@ function tick(dt) {
     // A browser can refuse to hold the mouse. Say what to do about it.
     loose4 = input.locked || ui.cinema || robot ? 0 : loose4 + dt; if (loose4 > 1.2) { loose4 = -6; hud.toast('Click to look around with the mouse'); }
     if (ui.cinema) { move.x = move.z = 0; move.up = move.down = move.use = move.call = move.dash = false; }
-    if (!g.tally.friends && g.creatures.some((c) => c.bond > 0.06)) once('shy', () => hud.toast('Stay close and drift along with it. It may want to be your friend', true));
     const n = Math.max(1, Math.ceil(dt / 0.021));
     for (let i = 0; i < n; i++) { step(g, move, dt / n); move.use = move.call = move.dash = false; }
     if (ui.cinema) g.balloon.helium = Math.max(g.balloon.helium, 40);

@@ -13,13 +13,13 @@ and bring back the morning. **Subnautica, inverted skyward.**
 | Version | Address |
 | --- | --- |
 | Latest | <https://samhaaf.github.io/ishus_sky/> |
-| v1, Morning | <https://samhaaf.github.io/ishus_sky/v1/> |
-| v0, the original sandbox | <https://samhaaf.github.io/ishus_sky/v0/> |
+| v2, Morning | <https://samhaaf.github.io/ishus_sky/v2/> |
+| v1, the original sandbox | <https://samhaaf.github.io/ishus_sky/v1/> |
 
 These pages are the game itself, hosted on GitHub Pages: nothing to install,
 just open one in a desktop browser with a keyboard and mouse. The first address
-always shows the latest version, which today is v1. Your sky saves itself in the
-browser you play in.
+always sends you to the latest version, which today is v2. Your sky saves itself in
+the browser you play in.
 
 ## How it goes
 

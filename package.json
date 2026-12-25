@@ -1,7 +1,7 @@
 {
   "name": "ishus_sky",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Take a hot air balloon up through the clouds, build a road of light, and bring back the morning. Subnautica, inverted skyward.",
   "type": "module",
   "scripts": {

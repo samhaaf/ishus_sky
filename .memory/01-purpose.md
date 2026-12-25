@@ -15,7 +15,7 @@ machine, I wake it up."
 
 ## The point of the game
 
-v0 was a sandbox: lovely to drift in, with nothing to drift toward. v1 has one
+v1 was a sandbox: lovely to drift in, with nothing to drift toward. v2 has one
 goal you can always see. Everything you do moves it:
 
 - **Every lamp** is a step toward a star.

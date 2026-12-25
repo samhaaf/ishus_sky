@@ -19,35 +19,37 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # Every version keeps its own address; the base address is the latest one.
-      #   /ishus_sky/v0/  the original sandbox, built from the v0 tag
-      #   /ishus_sky/v1/  this branch
-      #   /ishus_sky/     a copy of the latest version, v1
-      # To start a v2: tag the last v1 commit `v1`, build that tag the way v0 is
-      # built here, and rename v1 to v2 in the last step.
+      # Every version keeps its own address; the base address goes to the latest one.
+      #   /ishus_sky/v1/  the original sandbox, built from the v1 tag
+      #   /ishus_sky/v2/  this branch
+      #   /ishus_sky/     sends you to v2
+      #   /ishus_sky/v0/  what v1 was first called; sends you to v1
+      # To start a v3: tag the last v2 commit `v2`, build that tag the way v1 is
+      # built here, and in the last step add v3 and send the base address to it.
       - uses: actions/checkout@v4
         with:
           path: latest
       - uses: actions/checkout@v4
         with:
-          ref: v0
-          path: v0
+          ref: v1
+          path: v1
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: |
             latest/package-lock.json
-            v0/package-lock.json
+            v1/package-lock.json
       - run: npm ci && npm run build -- --base=./
-        working-directory: v0
+        working-directory: v1
       - run: npm ci && npm test && npm run build
         working-directory: latest
       - run: |
-          mkdir site
-          cp -r v0/dist site/v0
-          cp -r latest/dist site/v1
-          cp -r site/v1/. site/
+          mkdir -p site/v0
+          cp -r v1/dist site/v1
+          cp -r latest/dist site/v2
+          sed 's|WHERE|v2/|g' latest/.github/redirect.html > site/index.html
+          sed 's|WHERE|../v1/|g' latest/.github/redirect.html > site/v0/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -42,7 +42,8 @@
 
 - Sky octopuses, rays, jellies and fish. Drift beside one for a moment and it
   becomes a friend and helps you: each carries 5 more scrap in a bag you can see,
-  octopuses widen your reach for scrap, rays make you quicker. Six at most.
+  octopuses widen your reach for scrap, rays make you quicker. Six at most. How to
+  make a friend is yours to find out: the game does not explain it.
 - A whale. The Gloomeels, which turn gentle when their star wakes.
 
 ## Ideas for later
