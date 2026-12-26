@@ -72,13 +72,23 @@ rays make you quicker.
 | Dash, once you find the puff cannon | `F` or right click |
 | Point the compass at another star | `Tab` |
 | See from outside, or from the basket | `V` |
+| Your times | `P` |
 | Sound | `M` |
 | Pause | `Esc` |
 
-Building works from either view. In the basket you lean out over the rim; from
-outside, the balloon stays to your left. The piece goes where the ring points, and
+Building works from either view, and you always face straight ahead. In the basket
+you lean out over the rim; from outside you are right behind the balloon, and it
+rides above the ring. The piece goes where the ring points, and
 a green shape shows you the spot first. Pieces go side by side or on top of a deck,
 never underneath.
+
+## Racing yourself
+
+`P` shows the clock for this sky and eleven milestones, from patching the balloon to
+Morning. Beside each is your best time at it from earlier skies, and how far ahead
+(green) or behind (red) you are. The row in gold is the one you are heading for, and
+its gap runs live. The clock stops while the game is paused. Your bests stay when you
+start a new sky, in the browser you play in.
 
 ## Work on it
 

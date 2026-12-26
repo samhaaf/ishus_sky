@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Vector3 } from 'three';
-import { createGame, step, build, unbuild, planPiece, openCells, spotAt, friendsOf, snapshot, usable, starNode, floorUnder, nearestOnRiver } from '../src/sim/game.js';
+import { createGame, step, build, unbuild, planPiece, openCells, spotAt, friendsOf, snapshot, usable, starNode, MILESTONES, floorUnder, nearestOnRiver } from '../src/sim/game.js';
 import { ISLANDS, RELICS, RIVERS, STARS, GUSTS, SEAMS, groundHeight } from '../src/sim/layout.js';
 import { BASE, CELL, FOOT, FRIEND, MACHINES, PIECES } from '../src/sim/config.js';
 import { play } from './bot.mjs';
@@ -242,8 +242,30 @@ test('nothing sits inside something else', () => {
   for (const k in PIECES) assert.ok(PIECES[k].scrap <= BASE.cargo);
 });
 
+test('the clock only counts playing, and keeps when each milestone came', () => {
+  const g = createGame();
+  g.t += 500;                          // the title screen passes the time, but not on the clock
+  run(g, still, 2);
+  assert.ok(Math.abs(g.clock - 2) < 0.1, `${g.clock}`); assert.deepEqual(g.marks, {});
+  g.scrap = 4; g.me.pos.copy(g.balloon.pos).x += 4;
+  step(g, { ...still, use: true }, 1 / 60);
+  assert.equal(g.marks.patched, g.clock); assert.ok(heard(g, 'mark'));
+  const s = JSON.parse(JSON.stringify(snapshot(g))), b = createGame(s);
+  run(b, still, 1);
+  assert.equal(b.marks.patched, g.marks.patched); assert.ok(b.clock > g.clock);
+  assert.ok(!heard(b, 'mark'), 'a milestone comes once');
+  // A sky from before there was a clock is never timed.
+  delete s.clock; delete s.timed; delete s.marks;
+  const o = createGame(s); run(o, still, 1);
+  assert.equal(o.timed, false); assert.deepEqual(o.marks, {}); assert.equal(createGame(JSON.parse(JSON.stringify(snapshot(o)))).timed, false);
+});
+
 test('the whole game can be finished', () => {
   const r = play({ seed: 1, care: 0.6 });
   assert.ok(r.won, JSON.stringify(r.tries));
   assert.ok(r.t > 8 * 60 && r.t < 30 * 60, `took ${r.t}`);
+  const marks = MILESTONES.map((m) => r.g.marks[m.key]);
+  assert.ok(marks.every((t, i) => t > 0 && t >= (marks[i - 1] || 0)), `every milestone, in the order the panel lists them: ${marks}`);
+  assert.equal(r.g.marks.morning, r.g.clock);
+  step(r.g, still, 1); assert.equal(r.g.marks.morning, r.g.clock, 'the clock stops at morning');
 });

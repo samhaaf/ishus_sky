@@ -19,7 +19,8 @@
 - **In the basket.** Rise, sink, drift. Whistle (`R`) and it comes to you and stays.
 - **Nothing in your way.** The balloon must never hide what you are doing. In the
   basket you lean over the rim to look down, and the cloth opens to its ribs when
-  you look up. From outside the balloon stays left of the middle.
+  you look up. From outside you are straight behind it, never off to one side, and
+  the balloon rides above the ring at every angle.
 - **Relics** left by an earlier traveller: spring boots, a second tank, the puff
   cannon (dash), a magnet glove.
 
@@ -37,6 +38,13 @@
 - Extra goods are set off for fun.
 - A piece goes where the ring points. Side by side or on top of a deck, never
   underneath another piece: nobody can see it there.
+
+## Times
+
+- `P` shows or hides the clock, the milestones and your best time at each. Off until
+  asked for: this is for racing yourself, not pressure.
+- Only time spent playing counts. A best is the soonest you ever reached a milestone,
+  and during a sky you race the bests as they stood when it began.
 
 ## Company
 

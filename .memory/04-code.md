@@ -16,7 +16,7 @@ src/sim/game.js       the rules: moving, light, building, creatures, tutorial, s
 src/sim/factory.js    machines and the goods they send along the light
 src/render/           clouds, sky, glow, and the helpers that build low-poly shapes
 src/scene/            what things look like: land, balloon, machines, creatures
-src/ui/               compass, helium, goals, build bar
+src/ui/               compass, helium, goals, build bar, your times
 test/bot.mjs          plays the whole game
 test/balance.mjs      runs the bot as a sharp, a steady and a dawdling player
 test/game.test.mjs    checks the rules

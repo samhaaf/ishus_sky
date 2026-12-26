@@ -35,6 +35,12 @@ kbd { font: inherit; font-size: 0.86em; font-weight: 600; display: inline-block;
 .cargo .full b { color: #fff; } .cargo .full span::after { content: ' full'; color: var(--warm); }
 .store { opacity: 0; transition: opacity 0.4s; } .store.on { opacity: 1; } .store b { font-size: 19px; } .store i { font-size: 15px; color: var(--dim); margin-left: 6px; }
 
+.times { position: absolute; top: 20px; left: 26px; padding: 14px 16px 10px; border-radius: 12px; background: rgba(14, 20, 52, 0.66); opacity: 0; transition: opacity 0.2s; } .times.on { opacity: 1; } .times i { display: inline-block; width: 0.57em; text-align: center; font-style: normal; }
+.times > b { font-size: 36px; font-weight: 600; line-height: 1; } .times > p { width: 230px; margin-top: 4px; font-size: 15px; }
+.times table { margin-top: 6px; border-collapse: collapse; font-size: 15px; line-height: 1.2; text-align: right; } .times th { font-weight: 400; font-size: 13px; color: var(--dim); } .times td, .times th { padding: 4px 0 2px 16px; white-space: nowrap; } .times .name { padding-left: 0; text-align: left; }
+.times .now, .times .best { min-width: 72px; } .times .gap { min-width: 82px; } .times.untimed .now, .times.untimed .gap, .times.untimed thead { display: none; }
+.times tr, .times .best { color: var(--dim); } .times tr.done { color: var(--ink); } .times tr.next { color: var(--warm); font-weight: 600; } .times .ahead .gap { color: #9fffc4; } .times .behind .gap { color: #ffb09a; }
+
 .marker { position: absolute; left: 0; top: 0; width: 0; height: 0; transition: opacity 0.4s; }
 .marker s { position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; transform: rotate(45deg); border: 2px solid var(--c); box-shadow: 0 0 10px rgba(8, 12, 34, 0.7), inset 0 0 6px rgba(8, 12, 34, 0.5); }
 .marker p { position: absolute; top: 14px; left: -90px; width: 180px; text-align: center; font-size: 15px; white-space: nowrap; } .marker b { font-weight: 600; } .marker span { margin-left: 7px; color: var(--dim); } .marker.edge s { background: var(--c); }

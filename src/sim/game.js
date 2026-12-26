@@ -16,6 +16,9 @@ const _a = new Vector3(), _b = new Vector3();
 export function createGame(save = null, seed = 1234) {
   const g = {
     t: 0,
+    clock: 0,          // seconds you have actually played; stops when morning comes
+    timed: true,       // false for a sky begun before there was a clock
+    marks: {},         // when each milestone came, by the clock
     won: false,
     rand: rng(seed),
     mode: 'foot',      // or 'balloon'
@@ -333,6 +336,7 @@ export function unbuild(g, at) {
 //        aside: which way is right, if friends should keep left, out of the view
 export function step(g, input, dt) {
   g.t += dt;
+  if (!g.won) g.clock += dt;
   if (input.look) g.look = input.look;
   g.aside = input.aside || null;
   if (input.use) use(g, input);
@@ -350,6 +354,7 @@ export function step(g, input, dt) {
   relicStep(g);
   spreadLight(g);
   tutorial(g);
+  keepTime(g);
 }
 
 // What pressing E would do right now.
@@ -933,12 +938,13 @@ function relicStep(g) {
 
 const has = (g, kind) => g.pieces.some((p) => p.kind === kind);
 const aloft = (g) => g.tally.lamps > 0;
+const atHearth = (g) => g.pos.distanceTo(HEARTH) < 75 && g.pos.y > HEARTH.y - 14;
 export const STEPS = [
   { say: 'Look with the mouse. Walk with W A S D', done: (g) => g.moved > 9 || g.balloon.fixed },
   { say: `Your balloon is torn. Gather ${PATCH} scrap to patch it`, done: (g) => g.scrap >= PATCH || g.balloon.fixed, at: 'scrap' },
   { say: 'Go to the balloon and press E to patch it', done: (g) => g.balloon.fixed, at: 'balloon' },
   { say: 'Press E to climb into the basket', done: (g) => g.mode === 'balloon' || aloft(g), at: 'balloon' },
-  { say: 'Hold Space to burn helium. Rise to the Hearth, above the clouds', done: (g) => (g.pos.distanceTo(HEARTH) < 75 && g.pos.y > HEARTH.y - 14) || aloft(g), at: 'hearth' },
+  { say: 'Hold Space to burn helium. Rise to the Hearth, above the clouds', done: (g) => atHearth(g) || aloft(g), at: 'hearth' },
   { say: 'The Hearth is the last light left. Gather 5 scrap to carry it further', done: (g) => g.scrap >= 5 || aloft(g), at: 'scrap' },
   { say: 'Fly toward Ember. Press B, then click to hang a lamp', done: aloft, at: 'star' },
   { say: 'Each lamp must be in reach of the last light. Carry it to Ember', done: (g) => g.lit > 0, at: 'star' },
@@ -961,13 +967,35 @@ function tutorial(g) {
   }
 }
 
+// ---------------------------------------------------------------- the clock
+
+const woke = (i) => (g) => starNode(g, i).lit;
+const some = (k) => (g) => g.made[k] > 0;
+export const MILESTONES = [
+  { key: 'patched', name: 'Balloon patched', done: (g) => g.balloon.fixed },
+  { key: 'hearth', name: 'The Hearth', done: (g) => atHearth(g) || aloft(g) },
+  { key: 'lamp', name: 'First lamp', done: aloft },
+  { key: 'ember', name: 'Ember', done: woke(0) },
+  { key: 'bubbles', name: 'First bubbles', done: some('bubbles') },
+  { key: 'tide', name: 'Tide', done: woke(1) },
+  { key: 'chimes', name: 'First chimes', done: some('chimes') },
+  { key: 'root', name: 'Root', done: woke(2) },
+  { key: 'fireworks', name: 'First fireworks', done: some('fireworks') },
+  { key: 'thunder', name: 'Thunder', done: woke(3) },
+  { key: 'morning', name: 'Morning', done: (g) => g.won },
+];
+
+function keepTime(g) {
+  if (g.timed) for (const m of MILESTONES) if (!(m.key in g.marks) && m.done(g)) { g.marks[m.key] = g.clock; emit(g, 'mark', { key: m.key, at: g.clock }); }
+}
+
 // ---------------------------------------------------------------- saving
 
 const xyz = (v) => [Math.round(v.x * 10) / 10, Math.round(v.y * 10) / 10, Math.round(v.z * 10) / 10];
 
 export function snapshot(g) {
   return {
-    v: 2, t: g.t, won: g.won, scrap: g.scrap, step: g.step, tally: g.tally, mode: g.mode, relics: g.relics,
+    v: 2, t: g.t, clock: g.clock, timed: g.timed, marks: g.marks, won: g.won, scrap: g.scrap, step: g.step, tally: g.tally, mode: g.mode, relics: g.relics,
     me: xyz(g.me.pos), pack: g.me.pack,
     balloon: xyz(g.balloon.pos), helium: g.balloon.helium, fixed: g.balloon.fixed,
     stars: g.nodes.filter((n) => n.kind === 'star' && n.lit).map((n) => STARS[n.star].key),
@@ -1019,4 +1047,6 @@ function restore(g, s) {
     const c = g.creatures[i];
     if (c) { c.friend = true; c.bond = 1; c.pos.copy(g.pos).add(new Vector3(20, 5, 20)); }
   }
+  // A sky saved before there was a clock: nobody knows its times, so it never counts as a run.
+  g.timed = s.timed ?? false; g.clock = s.clock ?? 0; g.marks = { ...s.marks };
 }

@@ -26,9 +26,10 @@ export function createHud(icons) {
 
   const v = new Vector3(), w = new Vector3();
   let toastT = 0, cardT = 0, objective = '', flash = 0; const queue = [];
-  const place = (e, p, camera) => { v.copy(p).project(camera); const back = v.z > 1; let x = v.x, y = v.y; if (back) { x = -x; y = -y; } const edge = back || Math.abs(x) > 0.9 || y > 0.74 || y < -0.52; if (edge) { const k = Math.max(Math.abs(x) / 0.9, y > 0 ? y / 0.74 : -y / 0.52, 0.001); x /= k; y /= k; } e.style.transform = `translate(${((x + 1) / 2 * innerWidth).toFixed(1)}px, ${((1 - y) / 2 * innerHeight).toFixed(1)}px)`; return edge; };
+  const place = (e, p, camera, off) => { v.copy(p).project(camera); const back = v.z > 1; let x = v.x, y = v.y; if (back) { x = -x; y = -y; } const edge = back || Math.abs(x) > 0.9 || y > 0.74 || y < -0.52; if (edge) { const k = Math.max(Math.abs(x) / 0.9, y > 0 ? y / 0.74 : -y / 0.52, 0.001); x /= k; y /= k; } let px = (x + 1) / 2 * innerWidth; const py = (1 - y) / 2 * innerHeight, hid = off && px < off.right + 80 && py < off.bottom + 14; if (hid) px = off.right + 80; e.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`; return edge || !!hid; };
 
   const hud = {
+    el,
     toast(m, long = false) { text('toast', m); el.toast.classList.add('on'); toastT = long ? 6 : 3.2; },
     card(kicker, title, body, color) { queue.push({ kicker, title, body, color }); },
     hurt() { flash = 1; }, get flash() { return flash; },
@@ -64,7 +65,7 @@ export function createHud(icons) {
       // target marker
       const t = ui.cinema ? null : hud.target(g);
       el.marker.style.display = t?.p ? '' : 'none';
-      if (t?.p) { const d = t.p.distanceTo(g.pos), edge = place(el.marker, t.p, camera); el.marker.style.setProperty('--c', t.color); cls(el.marker, 'edge', edge); text('mname', t.name); text('mdist', d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'); el.marker.style.opacity = d < 14 ? 0 : 1; }
+      if (t?.p) { const d = t.p.distanceTo(g.pos), edge = place(el.marker, t.p, camera, ui.panel); el.marker.style.setProperty('--c', t.color); cls(el.marker, 'edge', edge); text('mname', t.name); text('mdist', d > 999 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'); el.marker.style.opacity = d < 14 ? 0 : 1; }
       // what to do
       const step = STEPS[g.step]; let say = step ? step.say : '';
       const asking = g.tracked >= 0 && g.nodes.find((n) => n.star === g.tracked);

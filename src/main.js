@@ -15,6 +15,7 @@ import { createInput } from './input.js';
 import { createCamera } from './camera.js';
 import { createAudio } from './audio.js';
 import { createHud } from './ui/hud.js';
+import { clock, createTimes } from './ui/times.js';
 import { makeIcons } from './ui/icons.js';
 
 const SAVE = 'ishus-sky-v1';           // keep this name, or everyone loses their sky
@@ -54,7 +55,7 @@ const eyeWings = createWings(); camera.add(eyeWings.group); eyeWings.group.posit
 const works = createWorks(world, sparks), ghost = createGhost(glowScene);
 const creatures = createCreatures(world), eels = createEels(world), whale = createWhale(world), fish = createFish(world), loose = createLoose(world, glowScene);
 const input = createInput(canvas), cam = createCamera(camera), audio = createAudio();
-const hud = createHud(makeIcons(renderer, models()));
+const hud = createHud(makeIcons(renderer, models())), times = createTimes(hud.el);
 
 const load = () => { try { return JSON.parse(localStorage.getItem(SAVE)); } catch { return null; } };
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify(snapshot(g))); } catch { /* private windows cannot save */ } };
@@ -62,7 +63,7 @@ let old = load(); if (old?.v !== 2) old = null;
 let g = createGame(old);
 
 const DAWN = [0, 0.17, 0.35, 0.53, 0.72, 1];
-const ui = { playing: false, building: false, piece: 'lamp', plan: null, dawn: DAWN[g.lit], cinema: null, looking: null, takes: null, reachOut: 26 };
+const ui = { playing: false, building: false, piece: 'lamp', plan: null, dawn: DAWN[g.lit], cinema: null, looking: null, takes: null, panel: null, reachOut: 26 };
 let saveT = 0, flash = 0, stormK = stormAlive(g) ? 1 : 0, flashPos = new THREE.Vector3(), fade = 0;
 const jobs = [];                       // small things to do a moment from now
 const later = (t, f) => jobs.push({ t, f });
@@ -77,12 +78,12 @@ function showTitle(paused) {
 let teaser = false;
 function tease() { if (old || teaser) return; teaser = true; const b = g.balloon; b.fixed = true; b.puff = 1; b.helium = 80; b.pos.set(38, 238, -8); }
 function play() {
-  if (teaser) { teaser = false; g = createGame(); cam.yaw = 0.62; cam.pitch = 0.02; fade = 0; pipe.cut(); }
+  if (teaser) { teaser = false; g = createGame(); times.fresh(); cam.yaw = 0.62; cam.pitch = 0.02; fade = 0; pipe.cut(); }
    audio.start(); audio.hush(false); body.classList.remove('titled'); ui.playing = true; input.clear(); input.lock(); }
 playB.onclick = play;
 freshB.onclick = () => {
   if (!freshB.dataset.sure) { freshB.dataset.sure = '1'; freshB.textContent = 'Sure? This lets go of your sky'; return; }
-  old = null; g = createGame(); ui.dawn = 0; stormK = 1; cam.yaw = 0.55; cam.pitch = 0.1; pipe.cut(); save(); play();
+  old = null; g = createGame(); times.fresh(); ui.dawn = 0; stormK = 1; cam.yaw = 0.55; cam.pitch = 0.1; pipe.cut(); save(); play();
 };
 input.onLock = (on) => { if (!on && ui.playing && !ui.cinema) { save(); showTitle(true); } };
 dayBox.querySelector('button').onclick = () => { dayBox.className = ''; ui.cinema = null; cam.orbit = null; input.lock(); };
@@ -161,13 +162,15 @@ const ON = {
     save();
   },
   morning: () => {
-    ui.cinema = 'morning'; ui.building = false; const m = Math.floor(g.t / 60), goods = ['bubbles', 'chimes', 'fireworks'].map((k) => `${g.made[k] || 0} ${k}`);
+    ui.cinema = 'morning'; ui.building = false; const goods = ['bubbles', 'chimes', 'fireworks'].map((k) => `${g.made[k] || 0} ${k}`);
     cam.orbit = { t: 0, a: Math.atan2(-U.uSun.value.z, -U.uSun.value.x) - 0.42 };
-    dayBox.querySelector('p').textContent = `You carried the light the whole way up, in ${m} ${m === 1 ? 'minute' : 'minutes'}. ${g.tally.lamps} lamps, ${goods[0]}, ${goods[1]}, ${goods[2]}, and ${g.tally.friends} ${g.tally.friends === 1 ? 'friend' : 'friends'}.`;
+    const was = times.was.morning, took = !g.timed ? '' : ` in ${clock(g.clock)}` + (was === undefined ? '' : g.clock < was ? `, your fastest yet. Your best was ${clock(was)}` : `. Your best is ${clock(was)}`);
+    dayBox.querySelector('p').textContent = `You carried the light the whole way up${took}. ${g.tally.lamps} lamps, ${goods[0]}, ${goods[1]}, ${goods[2]}, and ${g.tally.friends} ${g.tally.friends === 1 ? 'friend' : 'friends'}.`;
     later(7, () => dayBox.classList.add('on')); later(15, () => { dayBox.classList.add('done'); input.unlock(); });
     for (let i = 0; i < 14; i++) later(5 + i * 1.3, () => boom(_w.copy(g.pos).add(_v.set((Math.random() - 0.5) * 130, 4, (Math.random() - 0.5) * 130)).clone()));
     save();
   },
+  mark: (e) => { times.reached(e.key, e.at); save(); },
   bolt: (e) => { flash = 3; flashPos.copy(e.pos); jobs.push({ t: 0, bolt: e.pos.clone(), life: 0.28 }); sparks.puff(e.pos, { n: 50, speed: 30, size: 1, life: 0.6, color: [0.8, 0.7, 1] }); if (e.hit) { cam.shake = 1.4; hud.hurt(); hud.toast('Lightning! It knocked the helium right out of you'); } else cam.shake = Math.max(cam.shake, 0.5); },
   eel: () => { cam.shake = 0.5; hud.toast('Something is coming. It hates the light: get to a lamp'); }, bite: () => { cam.shake = 1.6; hud.hurt(); hud.toast('The Gloomeel took some helium and scrap'); },
   empty: () => hud.toast(g.mode === 'balloon' ? 'Out of helium. You will sink until you find a gust or a lamp' : 'Your pack is empty. Press R to call the balloon'),
@@ -190,6 +193,7 @@ function control() {
   if (input.pressed('KeyV')) cam.outside = !cam.outside;
   if (input.pressed('Tab')) { trackAnother(g); if (g.tracked >= 0) hud.toast(`${STARS[g.tracked].name}: ${STARS[g.tracked].where}`); }
   if (input.pressed('KeyB')) ui.building = !ui.building;
+  if (input.pressed('KeyP')) times.toggle();
   PIECE_KEYS.forEach((k, i) => { if (input.pressed('Digit' + (i + 1))) { if (ui.building && ui.piece === k) ui.building = false; else { ui.building = true; ui.piece = k; } } });
   cam.building = ui.building;
   if (ui.building) {
@@ -270,7 +274,7 @@ function tick(dt) {
   pipe.own.uHurt.value = Math.max(hud.flash, g.balloon.fixed && g.helium < g.tank * 0.12 && ui.playing ? 0.3 + 0.15 * Math.sin(g.t * 5) : 0); pipe.own.uSpeed.value = Math.max(0, Math.min(1, (g.vel.length() - 24) / 30)) * (ui.cinema ? 0 : 1);
   fade = Math.min(1, fade + dt * 0.8); pipe.own.uFade.value = fade * fade; pipe.own.uExposure.value = 1.18 + air.murk * 0.85 * (1 - ui.dawn * 0.4) - ui.dawn * 0.10;
   pipe.render(world, glowScene, camera);
-  if (ui.playing) hud.update(g, cam, camera, ui, dt); audio.update(g, air.murk);
+  if (ui.playing) { times.update(g); ui.panel = times.box; hud.update(g, cam, camera, ui, dt); } audio.update(g, air.murk);
   if (ui.playing && (saveT += dt) > 12) { saveT = 0; save(); }
 }
 const _c = new THREE.Color();
@@ -279,5 +283,5 @@ input.onKey = (k) => { if (k === 'KeyM') { const m = audio.mute(); if (ui.playin
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); pipe.resize(); });
 pipe.setLevel(2);
 tease(); body.classList.remove('loading'); showTitle(false);
-if (new URLSearchParams(location.search).has('debug')) window.sky = { get g() { return g; }, get whale() { return whale.pos; }, ui, cam, camera, pipe, tick, play, THREE, build, input, stop() { frame = () => {}; }, set(f) { f(g); }, HEARTH, STARS, renderer, drive(m) { robot = m; }, startQuiet() { input.lock = () => {}; play(); } };
+if (new URLSearchParams(location.search).has('debug')) window.sky = { get g() { return g; }, times, get whale() { return whale.pos; }, ui, cam, camera, pipe, tick, play, THREE, build, input, stop() { frame = () => {}; }, set(f) { f(g); }, HEARTH, STARS, renderer, drive(m) { robot = m; }, startQuiet() { input.lock = () => {}; play(); } };
 requestAnimationFrame(frame);

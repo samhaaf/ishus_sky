@@ -1,13 +1,13 @@
 // Your eyes. First person by default; V steps outside for a look at yourself.
-// While you build, neither view has the balloon in the way: in the basket you lean
-// right out over the rim, and from outside you hang just off its shoulder.
+// You always face straight ahead. In the basket you lean out over the rim; from outside
+// you are right behind the balloon and a little below it, so it rides above the ring.
 import { MathUtils, Vector3 } from 'three';
 import { FOOT } from './sim/config.js';
 import { ISLANDS, groundHeight, isleSurface } from './sim/layout.js';
 
 const WALL = 1.72, RIM = 0.96;   // the basket: middle to wall, and rim to eye
 const { clamp, smoothstep } = MathUtils;
-const inRock = (p) => p.y < groundHeight(p.x, p.z) + 2.5 || ISLANDS.some((i) => {
+const inRock = (p, low = 2.5) => p.y < groundHeight(p.x, p.z) + low || ISLANDS.some((i) => {
   if (Math.abs(p.x - i.pos.x) > i.size * 1.2 || Math.abs(p.z - i.pos.z) > i.size * 1.2) return false;
   const s = isleSurface(i, p.x, p.z); return s && p.y < s.top + 2 && p.y > s.bottom - 2;
 });
@@ -16,10 +16,10 @@ export function createCamera(camera) {
   const c = {
     yaw: 0.55, pitch: 0.1, outside: false, look: new Vector3(0, 0, -1),
     roll: 0, bob: 0, fov: 72, shake: 0, zoom: 1, back: 0, steer: null, orbit: null,
-    building: false, crane: 0,          // crane: how far you have moved from trailing the balloon to hanging beside it
+    building: false, crane: 0,          // crane: how far you have moved in close, to build
     far: 0, lean: 0, tuck: 1, open: 0,  // far: how much further things are from here than from the basket
   };
-  const eye = new Vector3(), v = new Vector3(), at = new Vector3(), step = new Vector3(), up = new Vector3(), right = new Vector3(), off = new Vector3();
+  const eye = new Vector3(), v = new Vector3(), at = new Vector3(), step = new Vector3(), up = new Vector3(), off = new Vector3();
   let blend = 1, last = '';
   const from = new Vector3();
   c.turnTo = (p, time = 2.6) => { c.steer = { p: p.clone(), t: 0, time }; };
@@ -61,8 +61,8 @@ export function createCamera(camera) {
     blend = Math.min(1, blend + dt * 2.4);
     c.back += ((c.outside || c.orbit ? 1 : 0) - c.back) * (1 - Math.exp(-6 * dt));
     c.crane += ((c.building && aboard ? 1 : 0) - c.crane) * (1 - Math.exp(-5 * dt));
-    // In the basket, looking up opens the cloth so you can see the sky through it.
-    c.open = aboard ? smoothstep(c.pitch, 0.08, 0.4) * (1 - smoothstep(c.back, 0.02, 0.2)) : 0;
+    // Looking up opens the cloth so you can see the sky through it. From outside that is only needed near the top.
+    c.open = aboard ? MathUtils.lerp(smoothstep(c.pitch, 0.08, 0.4), smoothstep(c.pitch, 0.9, 1.15), smoothstep(c.back, 0.02, 0.2)) : 0;
 
     if (c.orbit) {
       const o = c.orbit; o.t += dt;
@@ -71,18 +71,17 @@ export function createCamera(camera) {
       camera.position.set(at.x + Math.cos(a) * r, at.y - 5 + o.t * 0.55, at.z + Math.sin(a) * r);
       camera.up.set(0, 1, 0); camera.lookAt(v.copy(at).add(up.set(0, aboard ? -8 : 0, 0)));
     } else {
-      // Trailing behind and to the right, so you are left of the middle and the way ahead is clear.
-      const full = (aboard ? 44 : 8) * c.zoom * c.back;
-      const aside = (aboard ? 44 : 8) * c.zoom * Math.tan(MathUtils.degToRad(camera.fov / 2)) * Math.min(camera.aspect, 2) * 0.3 * Math.min(1, c.back * 2.4);
-      right.set(Math.cos(c.yaw), 0, -Math.sin(c.yaw));
-      off.copy(right).multiplyScalar(aside).addScaledVector(c.look, -full); off.y += (aboard ? 9 : 0.5) * c.back;
-      // Hanging off its shoulder. This does not swing up and over as you look down, so the cloth stays out of it,
-      // but it does move in close behind, so that you can point at what is right under you.
-      if (c.crane > 0.001) off.lerp(v.set(Math.sin(c.yaw) * 21, 3.5, Math.cos(c.yaw) * 21).addScaledVector(right, 15 - 13 * smoothstep(-c.pitch, 0.2, 0.7)).multiplyScalar(c.back), c.crane);
-      const reach = (k) => camera.position.copy(eye).addScaledVector(off, k);
-      let tuck = 1; if (c.back > 0.05) while (tuck > 0.2 && inRock(reach(tuck))) tuck -= 0.1; // stay out of the rock
+      // Straight behind. It swings down as you look up, which keeps the basket above the ring, and up as you look
+      // down, though not while you build: then it stays low and close, and the balloon slides off the top instead.
+      const swing = aboard ? Math.max(c.pitch, MathUtils.lerp(-0.6, 0, c.crane)) : c.pitch;
+      const full = aboard ? MathUtils.lerp(50 * c.zoom, 20, c.crane) : 8 * c.zoom, rise = aboard ? MathUtils.lerp(-5 * c.zoom, -6, c.crane) : 1.1 * c.zoom;
+      const flat = Math.cos(swing) * full + Math.sin(swing) * rise;
+      off.set(Math.sin(c.yaw) * flat, Math.cos(swing) * rise - Math.sin(swing) * full, Math.cos(c.yaw) * flat).multiplyScalar(c.back);
+      const low = aboard ? 1 : 2.5; // the balloon's view skims over the ground; your own draws in
+      const reach = (k) => { const p = camera.position.copy(eye).addScaledVector(off, k); if (aboard && c.back > 0.05) p.y = Math.max(p.y, groundHeight(p.x, p.z) + 2.5); return p; };
+      let tuck = 1; if (c.back > 0.05) while (tuck > 0.2 && inRock(reach(tuck), low)) tuck -= 0.1; // stay out of the rock
       c.tuck += (tuck - c.tuck) * (1 - Math.exp(-(tuck < c.tuck ? 14 : 3) * dt));
-      reach(c.tuck); c.far = Math.max(0, -off.dot(c.look) * c.tuck);
+      reach(c.tuck); c.far = Math.max(0, v.copy(eye).sub(camera.position).dot(c.look));
       if (blend < 1) { const k = blend * blend * (3 - 2 * blend); camera.position.lerpVectors(from, camera.position, k); }
       const side = Math.cos(c.yaw) * g.vel.x - Math.sin(c.yaw) * g.vel.z;
       const want = g.me.gliding ? -side * 0.012 : -side * 0.0022;
